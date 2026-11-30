@@ -28,6 +28,11 @@ const css=document.createElement("style");css.textContent=[
 ".wd-advice .wd-targets{border-top:1px solid #27495b;margin-top:10px;padding-top:10px}",
 ".wd-advice .wd-targets strong{color:#f1f5f9}",
 ".wd-advice .wd-limit{font-size:11px;color:#ffd45a;margin-top:9px}",
+".wd-urgency{display:inline-block;margin:8px 0 4px;padding:5px 9px;border:1px solid #5e6572;border-radius:8px;font-size:11px;font-weight:900;letter-spacing:.04em}",
+".wd-urgency-level-1{color:#a9c9d9;border-color:#47647b}",
+".wd-urgency-level-2{color:#ffd45a;border-color:#806a32}",
+".wd-urgency-level-3{color:#ffa8a8;border-color:#9e4d55;background:#361a25}",
+".wd-urgency-reasons{font-size:12px;color:#f4d89a;margin:5px 0 8px}",
 "@media(max-width:640px){.wd-metrics{grid-template-columns:1fr 1fr}}"
 ].join("\n");document.head.append(css);
 const panel=document.createElement("section");panel.className="wd-panel";existing.insertAdjacentElement("afterend",panel);
@@ -116,7 +121,20 @@ function render(){
  if(suggested){
    const advice=el("div","wd-advice");
    advice.append(el("div","wd-advice-title","Suggested next action"));
+   if(Number.isInteger(suggested.urgencyLevel)&&suggested.urgencyLevel>=1&&suggested.urgencyLevel<=3){
+     const labels={1:"LEVEL 1 · WATCH",2:"LEVEL 2 · PREPARE TO ROLL",3:"LEVEL 3 · DECISION REQUIRED"};
+     advice.append(el("div","wd-urgency wd-urgency-level-"+suggested.urgencyLevel,labels[suggested.urgencyLevel]));
+   }
    advice.append(el("div","wd-advice-action",suggested.status));
+   if(suggested.dte!==null&&leg){
+     const pieces=[suggested.dte+" calendar DTE"];
+     if(Number.isFinite(suggested.depthITMPct))
+       pieces.push(suggested.depthITMPct>0? suggested.depthITMPct.toFixed(2)+"% ITM":"OTM or at strike");
+     advice.append(el("p","wd-small",pieces.join(" · ")));
+   }
+   if(suggested.urgencyCriteria?.length){
+     advice.append(el("p","wd-urgency-reasons","Reason for escalation: "+suggested.urgencyCriteria.join("; ")));
+   }
    advice.append(el("p","",suggested.reason));
    if(suggested.targets && leg){
      const targets=el("div","wd-targets");
