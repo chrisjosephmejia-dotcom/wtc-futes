@@ -19,7 +19,7 @@ const css=document.createElement("style");css.textContent=[
 ".wd-line{display:flex;justify-content:space-between;gap:10px;font-size:12px;margin:7px 0}",
 ".wd-line span{color:#a3b3c8}",".wd-campaign summary{font-size:12px;color:#67d5ff;cursor:pointer}",
 ".wd-leg{font-size:11px;color:#a3b3c8;margin:4px 0}",
-"".wd-advice{border:1px solid #376075;border-radius:12px;background:#0b2131;padding:13px;margin:12px 0}",
+".wd-advice{border:1px solid #376075;border-radius:12px;background:#0b2131;padding:13px;margin:12px 0}",
 ".wd-advice-title{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:#90b8d5}",
 ".wd-advice-action{font-size:20px;font-weight:900;margin:6px 0;color:#edf5ff}",
 ".wd-advice p{color:#bbcad9;font-size:12px;line-height:1.6;margin:7px 0}",
