@@ -10,7 +10,7 @@ style.textContent=`
 .wtc-symbols{display:inline-flex;gap:6px;border:1px solid #2b3952;background:#0f172a;padding:4px;border-radius:12px}
 .wtc-symbols button{background:transparent;color:#cbd5e1;border:1px solid transparent;min-width:68px;border-radius:9px;padding:9px 18px;font-weight:850;cursor:pointer}
 .wtc-symbols button[aria-pressed="true"]{background:#67d5ff;color:#09111e}
-.wtc-positions{padding:18px;margin:12px 0 16px;border:1px solid #24324a;border-radius:18px;background:#0e1625}
+.wtc-positions{padding:13px;margin:8px 0 12px;border:1px solid #24324a;border-radius:18px;background:#0e1625}
 .wtc-positions h2{margin:0 0 5px;font-size:17px}
 .wtc-positions .wtc-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .wtc-positions .wtc-note{font-size:12px;color:#94a3b8;line-height:1.45}
@@ -29,7 +29,7 @@ input.type="hidden";input.setAttribute("aria-hidden","true");
 const buttons=document.createElement("div");buttons.className="wtc-symbols";buttons.setAttribute("role","group");buttons.setAttribute("aria-label","Underlying ETF");
 const panel=document.createElement("section");panel.className="wtc-positions";panel.id="wtc-positions-panel";
 panel.innerHTML=`
-<div class="wtc-top"><div><h2>Covered-call positions · Google Sheets</h2><div class="wtc-note">Private, read-only ledger view. Not a brokerage position feed.</div></div><button id="wtc-refresh-positions" type="button">Refresh sheet</button></div>
+<div class="wtc-top"><div><h2>Open calls · Sheets</h2><div class="wtc-note">Read-only · verify broker</div></div><button id="wtc-refresh-positions" type="button">Refresh sheet</button></div>
 <div id="wtc-position-status" class="wtc-note" role="status" style="margin-top:9px">Checking connection…</div>
 <form id="wtc-position-login" class="wtc-login" hidden><label class="wtc-note" for="wtc-position-password">Private position password</label><input id="wtc-position-password" type="password" autocomplete="current-password" minlength="16" required/><button type="submit">Unlock positions</button></form>
 <div id="wtc-position-content"></div>
@@ -51,50 +51,49 @@ function setStatus(text){$("wtc-position-status").textContent=text;}
 function paint(){
  for(const b of buttons.querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.symbol===current));
  const target=$("wtc-position-content");target.replaceChildren();
- if(!snapshot){$("wtc-position-footer").textContent="Confirm every same-day trade in Robinhood before selling another call.";return;}
+ if(!snapshot){$("wtc-position-footer").textContent="Same-day trades must be logged.";return;}
  const record=snapshot.positions?.[current];
  if(!record){setStatus("No ledger data for "+current+".");return;}
  const top=document.createElement("p");top.className="wtc-note";
- top.textContent=current+" · "+record.account+" · last recorded opening "+(record.latestEntryDate||"unknown")+
-   " · sheet read "+new Date(snapshot.readAt).toLocaleString();
+ top.textContent=current+" · "+record.account+" · last trade "+(record.latestEntryDate||"unknown");
  target.append(top);
  if(record.openCalls?.length){
    for(const p of record.openCalls){
      const div=document.createElement("div");div.className="wtc-position";
-     const title=document.createElement("strong");title.textContent=p.contracts+" "+current+" $"+p.strike+" call"+(p.contracts>1?"s":"")+" · expires "+p.expiration;
+     const title=document.createElement("strong");title.textContent=p.contracts+" × "+current+" $"+p.strike+" · "+p.expiration;
      const detail=document.createElement("div");detail.className="wtc-note";detail.textContent=
-       "Opened "+p.opened+" · entry $"+Number(p.entryPrice).toFixed(2)+"/share · 70% buyback target $"+
-       Number(p.takeProfitBuybackPrice).toFixed(2)+"/share · ledger row "+p.sourceRow;
+       "Entry $"+Number(p.entryPrice).toFixed(2)+" · 70% BTC $"+
+       Number(p.takeProfitBuybackPrice).toFixed(2)+" · Row "+p.sourceRow;
      div.append(title,detail);target.append(div);
    }
  }else{
    const note=document.createElement("p");note.className="wtc-note wtc-warning";
-   note.textContent="No open "+current+" call recorded in this sheet. This is NOT proof your shares are uncovered.";
+   note.textContent="No open call logged · verify broker.";
    target.append(note);
  }
  if(record.warnings?.length){
    const warning=document.createElement("p");warning.className="wtc-note wtc-warning";
-   warning.textContent="RECONCILE: "+record.warnings.join(" ");
+   warning.textContent="RECONCILE · "+record.warnings.join(" ");
    target.append(warning);
  }
- $("wtc-position-footer").textContent="Entry targets are not live option marks. Always confirm position, share coverage, and recent fills directly in Robinhood. No trades are sent or logged by this panel.";
+ $("wtc-position-footer").textContent="Not live option marks · no orders placed.";
 }
 async function load(){
  window.dispatchEvent(new CustomEvent("wtc:positions",{detail:null}));
- setStatus("Reading latest saved entries from Google Sheets…");
+ setStatus("Syncing sheet…");
  $("wtc-refresh-positions").disabled=true;
  try{
    const res=await fetch("/api/positions",{credentials:"same-origin",cache:"no-store",headers:{"Accept":"application/json"}});
    const data=await res.json().catch(()=>({error:"Server returned an invalid response"}));
    if(res.status===401){
      snapshot=null;$("wtc-position-login").hidden=false;
-     setStatus("Private ledger is locked. Enter your site position password.");paint();return;
+     setStatus("Locked — enter password.");paint();return;
    }
    if(!res.ok)throw new Error(data.error||"Unable to read spreadsheet");
    $("wtc-position-login").hidden=true;
    snapshot=data;
    window.dispatchEvent(new CustomEvent("wtc:positions",{detail:data}));
-   setStatus("Read-only sheet connection active · refreshed "+new Date(data.readAt).toLocaleTimeString());
+   setStatus("Synced "+new Date(data.readAt).toLocaleTimeString());
    paint();
  }catch(error){
    snapshot=null;setStatus("Sheet connection: "+(error.message||"unavailable"));paint();

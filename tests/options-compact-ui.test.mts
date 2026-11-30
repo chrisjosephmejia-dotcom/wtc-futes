@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const read=p=>fs.readFileSync(fileURLToPath(new URL(p,import.meta.url)),"utf8");
+const defense=read("../public/options-defense.js");
+const sheet=read("../public/position-reader.js");
+test("action and urgency stay visible, long explanation is opt-in",()=>{
+ assert.match(defense,/wd-advice-action/);
+ assert.match(defense,/suggested\.status/);
+ assert.match(defense,/suggested\.urgencyLevel/);
+ assert.match(defense,/suggested\.urgencyCriteria\[0\]/);
+ assert.match(defense,/el\("details","wd-why"\)/);
+ assert.match(defense,/el\("summary","","Why \/ what to check"\)/);
+ assert.match(defense,/why\.append\(el\("p","",suggested\.reason\)\)/);
+ assert.doesNotMatch(defense,/advice\.append\(el\("p","",suggested\.reason\)\)/);
+});
+test("buyback prices and the conditional/nonlive label are retained",()=>{
+ assert.match(defense,/suggested\.targets\.campaignRecoveryAsk/);
+ assert.match(defense,/suggested\.targets\.leg70Ask/);
+ assert.match(defense,/not live quotes/);
+});
+test("campaign details remain accessible under an expandable section",()=>{
+ assert.match(defense,/el\("summary","","Campaign breakdown"\)/);
+ assert.match(defense,/c\.sourceRows/);
+ assert.match(defense,/c\.realizedCompletedLegs/);
+});
+test("ledger remains explicitly read-only and warns when no position is logged",()=>{
+ assert.match(sheet,/Read-only · verify broker/);
+ assert.match(sheet,/No open call logged · verify broker/);
+ assert.match(sheet,/70% BTC/);
+ assert.match(sheet,/Not live option marks · no orders placed/);
+});
