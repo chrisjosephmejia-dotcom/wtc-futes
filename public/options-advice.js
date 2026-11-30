@@ -54,7 +54,7 @@ function evaluate(input){
   if(campaign && campaign.active && campaign.rollCount>0){
     return {...base,status:dte<=5?"WATCH EXPIRATION / RECOVERY":distancePct<=0.5?"HOLD / STRIKE WATCH":"HOLD / MONITOR",
       actionClass:distancePct<=0.5?"watch":"hold",
-      reason:"The "+shortStrike.toFixed(2)+" short strike remains "+distancePct.toFixed(2)+"% above QQQ/SPY, with "+dte+" calendar days remaining. This is an active recovery campaign; extending again now is not mechanically justified by the underlying alone.",
+      reason:"The $"+shortStrike.toFixed(2)+" short strike remains "+distancePct.toFixed(2)+"% above "+String(input.ticker||"the underlying")+", with "+dte+" calendar days remaining. This is an active recovery campaign; extending again now is not mechanically justified by the underlying alone.",
       conditions:[
         "Check the current option ask against the campaign-recovery and 70%-of-leg buyback thresholds below.",
         "If the underlying weakens, compare DOWN/IN rolls only when the new contract offers a favorable credit, adequate COP and less committed time.",
