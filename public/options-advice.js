@@ -7,6 +7,27 @@ const daysBetween=(start,end)=>{
   return Number.isFinite(a)&&Number.isFinite(b)?Math.round((b-a)/86400000):null;
 };
 const roundDown=n=>Number.isFinite(n)?Math.floor((n+1e-9)*100)/100:null;
+/*
+ * Review urgency (not a prediction or trade instruction).
+ * - At 7 DTE with an ITM call: start preparing UP/OUT alternatives.
+ * - ITM below 5 DTE: management decision required (user's share-retention rule).
+ * - Depth escalates urgency; very deep ITM can call for review earlier.
+ * - Without an executable option mark/extrinsic value, this cannot order a roll.
+ */
+function defensiveUrgency(spot,strike,dte){
+  const itm=spot>=strike;
+  const itmPct=Math.max(0,(spot-strike)/strike*100);
+  const gapPct=Math.max(0,(strike-spot)/strike*100);
+  const criteria=[];
+  if(itm&&dte<5) criteria.push("ITM with fewer than 5 calendar DTE");
+  if(itm&&itmPct>=1.5&&dte<=7) criteria.push("at least 1.5% ITM with 7 DTE or less");
+  if(itm&&itmPct>=3&&dte<=14) criteria.push("at least 3% ITM with 14 DTE or less");
+  if(criteria.length) return {level:3,criteria,itmPct,gapPct};
+  if(itm&&dte<=7) criteria.push("strike challenged with 7 calendar DTE or less");
+  if(itm&&itmPct>=0.75) criteria.push("at least 0.75% ITM");
+  if(!itm&&dte<=2&&gapPct<=0.5) criteria.push("within 0.5% below strike and 2 DTE or less");
+  return {level:criteria.length?2:1,criteria,itmPct,gapPct};
+}
 function evaluate(input){
   const state=String(input?.state||"DATA CHECK");
   const p=input?.position||null;
@@ -22,7 +43,7 @@ function evaluate(input){
   const cash=Number(campaign?.cashBeforeOutstandingBuyback);
   const breakeven=campaign&&Number.isFinite(cash)&&cash>=0&&validLeg?roundDown(cash/(100*contracts)):null;
   const base={status:"VERIFY / REFRESH",reason:"A reliable trade recommendation is unavailable. Confirm current sheet records and underlying prices before trading.",
-    actionClass:"verify",dte,spot:priceValid?spot:null,strike:shortStrike,targets:{
+    actionClass:"verify",urgencyLevel:0,urgencyCriteria:[],depthITMPct:null,dte,spot:priceValid?spot:null,strike:shortStrike,targets:{
       leg70Ask:gain70,campaignRecoveryAsk:breakeven
     },conditions:[],limitation:"The site does not have a verified live ask for this exact option. No close or roll can be declared executable."};
   if(state==="RECONCILE"||state==="DATA CHECK")return {
@@ -39,21 +60,45 @@ function evaluate(input){
     ...base,status:"RECONCILE EXPIRATION",
     reason:"An open short call has an expiration in the past. Verify whether it expired, was assigned or was closed."
   };
-  if(spot>=shortStrike){
-    return {...base,status:dte<=5?"PRIORITY DEFENSE REVIEW":"PLAN DEFENSE / WATCH",
-      actionClass:"defense",
-      reason:"Underlying is at or above the short strike with "+dte+" calendar days left. Review assignment risk and possible UP/OUT rolls, but do not roll simply because of a strike crossing.",
+  const urgency=defensiveUrgency(spot,shortStrike,dte);
+  const risk={urgencyLevel:urgency.level,urgencyCriteria:urgency.criteria,depthITMPct:urgency.itmPct};
+  const challenged=spot>=shortStrike;
+  if(challenged){
+    if(urgency.level===3){
+      return {...base,...risk,status:"ROLL DECISION REQUIRED",actionClass:"defense",
+        reason:"The short call is "+urgency.itmPct.toFixed(2)+"% ITM with "+dte+" calendar DTE. Your rule is not to leave calls ITM inside five DTE without a management decision. Evaluate whether to close or roll UP/OUT while the shares can still be retained; do not let an extension happen by default.",
+        conditions:[
+          "Make an explicit decision: close the short call, or compare UP/OUT rolls at a higher strike; accepting assignment conflicts with your share-retention mandate.",
+          "Compare net roll credit or debit, additional time committed, new strike and how the entire campaign economics change.",
+          "If no attractive positive-credit roll exists, do not invent one. Review closing cost and your share-retention priority before expiration.",
+          "An ITM call can face early assignment, especially near an ex-dividend date with little extrinsic value; verify this in the brokerage."
+        ]
+      };
+    }
+    if(urgency.level===2){
+      return {...base,...risk,status:"PREPARE TO ROLL — UP/OUT",actionClass:"defense",
+        reason:"The short call is "+urgency.itmPct.toFixed(2)+"% ITM with "+dte+" calendar DTE. This is the preparation window: price and DTE justify lining up alternatives, not executing a roll automatically.",
+        conditions:[
+          "Identify higher-strike UP/OUT candidates with the smallest sensible extension, seeking a positive net credit after fees.",
+          "Compare the improvement in strike against the extra days committed; don't judge a roll by credit alone.",
+          "If the underlying weakens and the call returns comfortably OTM, keep monitoring rather than force a roll.",
+          "Reassess before the call enters the fewer-than-five-DTE rule."
+        ]
+      };
+    }
+    return {...base,...risk,status:"WATCH — STRIKE CHALLENGED",actionClass:"watch",
+      reason:"The underlying is "+urgency.itmPct.toFixed(2)+"% at/above the short strike with "+dte+" calendar DTE. There is no urgent mechanical reason to roll yet, but continue monitoring assignment and upside risk.",
       conditions:[
-        "Check the actual option ask, bid/ask spreads and expiration risk in Robinhood.",
-        "Compare UP/OUT candidates: higher strike, shortest sensible extension and preferably positive net roll credit; quantify any debit and locked-up time.",
-        "If only unfavorable rolls exist, monitor deliberately; a credit alone is not evidence that the roll improves the total position."
+        "Watch ITM depth, shrinking time to expiry and changes in the underlying trend.",
+        "Start comparing UP/OUT alternatives if depth reaches 0.75% ITM or the call enters the 7-DTE window.",
+        "Do not roll merely because SPY or QQQ crossed the strike."
       ]
     };
   }
   const distancePct=(shortStrike-spot)/shortStrike*100;
   if(campaign && campaign.active && campaign.rollCount>0){
-    return {...base,status:dte<=5?"WATCH EXPIRATION / RECOVERY":distancePct<=0.5?"HOLD / STRIKE WATCH":"HOLD / MONITOR",
-      actionClass:distancePct<=0.5?"watch":"hold",
+    return {...base,...risk,status:urgency.level===2?"PREPARE EXPIRATION REVIEW":dte<=5?"WATCH EXPIRATION / RECOVERY":distancePct<=0.5?"HOLD / STRIKE WATCH":"HOLD / MONITOR",
+      actionClass:urgency.level===2||distancePct<=0.5?"watch":"hold",
       reason:"The $"+shortStrike.toFixed(2)+" short strike remains "+distancePct.toFixed(2)+"% above "+String(input.ticker||"the underlying")+", with "+dte+" calendar days remaining. This is an active recovery campaign; extending again now is not mechanically justified by the underlying alone.",
       conditions:[
         "Check the current option ask against the campaign-recovery and 70%-of-leg buyback thresholds below.",
@@ -62,8 +107,8 @@ function evaluate(input){
       ]
     };
   }
-  return {...base,status:dte<=5?"REVIEW PROFIT / EXPIRY":distancePct<=0.5?"STRIKE WATCH / HOLD":"HOLD / MONITOR",
-    actionClass:distancePct<=0.5?"watch":"hold",
+  return {...base,...risk,status:urgency.level===2?"PREPARE EXPIRATION REVIEW":dte<=5?"REVIEW PROFIT / EXPIRY":distancePct<=0.5?"STRIKE WATCH / HOLD":"HOLD / MONITOR",
+    actionClass:urgency.level===2||distancePct<=0.5?"watch":"hold",
     reason:"The underlying is "+distancePct.toFixed(2)+"% below the strike with "+dte+" calendar days remaining. Monitor the buyback cost and the underlying trend; there is no automatic continuous roll.",
     conditions:[
       "If the live option ask meets the 70% take-profit threshold, consider closing; reentry is selective and may be the same day or later.",
