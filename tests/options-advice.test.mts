@@ -21,14 +21,16 @@ test("live QQQ recovery case is HOLD/MONITOR without executable roll price",()=>
  assert.equal(x.targets.leg70Ask,4.97);
  assert.match(x.limitation,/no.*verified live ask/i);
 });
-test("crossing strike changes recommendation but does not automatically execute",()=>{
+test("small ITM crossing with 18 DTE is Level 1 watch, not automatic roll",()=>{
  const x=evaluate({...base,price:661});
- assert.equal(x.status,"PLAN DEFENSE / WATCH");
- assert.match(x.reason,/do not roll/i);
+ assert.equal(x.status,"WATCH — STRIKE CHALLENGED");
+ assert.equal(x.urgencyLevel,1);
+ assert.match(x.conditions.join(" "),/do not roll/i);
 });
-test("short-dated ITM challenge escalates defense review",()=>{
+test("short-dated ITM challenge under 5 DTE is Level 3 management decision",()=>{
  const x=evaluate({...base,price:665,position:{...base.position,expiration:"2026-12-03"}});
- assert.equal(x.status,"PRIORITY DEFENSE REVIEW");
+ assert.equal(x.status,"ROLL DECISION REQUIRED");
+ assert.equal(x.urgencyLevel,3);
  assert.equal(x.dte,3);
 });
 test("active defensive campaign within strike watch remains hold",()=>{
@@ -50,4 +52,65 @@ test("no fabricated buyback thresholds from malformed premiums",()=>{
  const x=evaluate({...base,position:{...base.position,entryPrice:0},campaign:{...base.campaign,cashBeforeOutstandingBuyback:-50}});
  assert.equal(x.targets.leg70Ask,null);
  assert.equal(x.targets.campaignRecoveryAsk,null);
+});
+
+
+test("current screenshot: SPY $729 at $730.71 with 7 calendar DTE is Level 2",()=>{
+ const x=evaluate({...base,ticker:"SPY",price:730.71,
+   position:{strike:729,expiration:"2026-12-07",contracts:4,entryPrice:8.53},
+   campaign:{active:true,rollCount:2,cashBeforeOutstandingBuyback:1788}});
+ assert.equal(x.status,"PREPARE TO ROLL — UP/OUT");
+ assert.equal(x.urgencyLevel,2);
+ assert.equal(x.dte,7);
+ assert.ok(x.depthITMPct>.2&&x.depthITMPct<.3);
+ assert.match(x.urgencyCriteria.join(" "),/7 calendar DTE/);
+});
+
+test("7 DTE and at least 1.5% ITM escalates to Level 3",()=>{
+ const x=evaluate({...base,price:670.5,position:{...base.position,expiration:"2026-12-07"}});
+ assert.equal(x.status,"ROLL DECISION REQUIRED");
+ assert.equal(x.urgencyLevel,3);
+});
+
+test("5 DTE slightly ITM prepares; 4 DTE slightly ITM requires decision",()=>{
+ const five=evaluate({...base,price:660.1,position:{...base.position,expiration:"2026-12-05"}});
+ const four=evaluate({...base,price:660.1,position:{...base.position,expiration:"2026-12-04"}});
+ assert.equal(five.urgencyLevel,2);
+ assert.equal(five.status,"PREPARE TO ROLL — UP/OUT");
+ assert.equal(four.urgencyLevel,3);
+ assert.equal(four.status,"ROLL DECISION REQUIRED");
+});
+
+test("0.75% ITM with more than 7 DTE still prepares; 3% with <=14 DTE requires decision",()=>{
+ const moderate=evaluate({...base,price:665,position:{...base.position,expiration:"2026-12-18"}});
+ const deep=evaluate({...base,price:680,position:{...base.position,expiration:"2026-12-12"}});
+ assert.equal(moderate.urgencyLevel,2);
+ assert.equal(deep.urgencyLevel,3);
+});
+
+test("OTM calls do not trigger mandatory roll solely due to expiry",()=>{
+ const far=evaluate({...base,price:640,position:{...base.position,expiration:"2026-12-01"}});
+ const near=evaluate({...base,price:658.4,position:{...base.position,expiration:"2026-12-01"}});
+ assert.equal(far.urgencyLevel,1);
+ assert.equal(near.urgencyLevel,2);
+ assert.equal(near.status,"PREPARE EXPIRATION REVIEW");
+ assert.notEqual(near.status,"ROLL DECISION REQUIRED");
+});
+
+test("8 DTE minimally ITM remains Level 1 until closer or deeper",()=>{
+ const x=evaluate({...base,price:660.1,position:{...base.position,expiration:"2026-12-08"}});
+ assert.equal(x.urgencyLevel,1);
+ assert.equal(x.status,"WATCH — STRIKE CHALLENGED");
+});
+
+test("no fresh data never escalates ITM urgently",()=>{
+ const x=evaluate({...base,state:"DATA CHECK",priceValid:false,price:900,position:{...base.position,expiration:"2026-12-01"}});
+ assert.equal(x.urgencyLevel,0);
+ assert.equal(x.status,"VERIFY / REFRESH");
+});
+
+test("an already expired open leg remains a reconciliation issue",()=>{
+ const x=evaluate({...base,position:{...base.position,expiration:"2026-11-27"}});
+ assert.equal(x.status,"RECONCILE EXPIRATION");
+ assert.equal(x.urgencyLevel,0);
 });
