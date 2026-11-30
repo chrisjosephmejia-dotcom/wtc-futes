@@ -79,7 +79,7 @@ function evaluate(input){
       return {...base,...risk,status:"PREPARE TO ROLL — UP/OUT",actionClass:"defense",
         reason:"The short call is "+urgency.itmPct.toFixed(2)+"% ITM with "+dte+" calendar DTE. This is the preparation window: price and DTE justify lining up alternatives, not executing a roll automatically.",
         conditions:[
-          "Identify higher-strike UP/OUT candidates with the smallest sensible extension, seeking a positive net credit after fees.",
+          "Identify higher-strike UP/OUT candidates with the smallest sensible extension, seeking a positive net credit after fees and a high COP when feasible.",
           "Compare the improvement in strike against the extra days committed; don't judge a roll by credit alone.",
           "If the underlying weakens and the call returns comfortably OTM, keep monitoring rather than force a roll.",
           "Reassess before the call enters the fewer-than-five-DTE rule."
@@ -99,7 +99,7 @@ function evaluate(input){
   if(campaign && campaign.active && campaign.rollCount>0){
     return {...base,...risk,status:urgency.level===2?"PREPARE EXPIRATION REVIEW":dte<=5?"WATCH EXPIRATION / RECOVERY":distancePct<=0.5?"HOLD / STRIKE WATCH":"HOLD / MONITOR",
       actionClass:urgency.level===2||distancePct<=0.5?"watch":"hold",
-      reason:"The $"+shortStrike.toFixed(2)+" short strike remains "+distancePct.toFixed(2)+"% above "+String(input.ticker||"the underlying")+", with "+dte+" calendar days remaining. This is an active recovery campaign; extending again now is not mechanically justified by the underlying alone.",
+      reason:(urgency.level===2?"Near expiration and within 0.5% of the strike. Prepare for a possible late challenge; the roll is not automatic. ":"")+"The $"+shortStrike.toFixed(2)+" short strike remains "+distancePct.toFixed(2)+"% above "+String(input.ticker||"the underlying")+", with "+dte+" calendar days remaining. This is an active recovery campaign; extending again now is not mechanically justified by the underlying alone.",
       conditions:[
         "Check the current option ask against the campaign-recovery and 70%-of-leg buyback thresholds below.",
         "If the underlying weakens, compare DOWN/IN rolls only when the new contract offers a favorable credit, adequate COP and less committed time.",
@@ -109,7 +109,7 @@ function evaluate(input){
   }
   return {...base,...risk,status:urgency.level===2?"PREPARE EXPIRATION REVIEW":dte<=5?"REVIEW PROFIT / EXPIRY":distancePct<=0.5?"STRIKE WATCH / HOLD":"HOLD / MONITOR",
     actionClass:urgency.level===2||distancePct<=0.5?"watch":"hold",
-    reason:"The underlying is "+distancePct.toFixed(2)+"% below the strike with "+dte+" calendar days remaining. Monitor the buyback cost and the underlying trend; there is no automatic continuous roll.",
+    reason:(urgency.level===2?"Expiration is close while the strike is within 0.5% of spot. Review the near-strike risk. ":"")+"The underlying is "+distancePct.toFixed(2)+"% below the strike with "+dte+" calendar days remaining. Monitor the buyback cost and the underlying trend; there is no automatic continuous roll.",
     conditions:[
       "If the live option ask meets the 70% take-profit threshold, consider closing; reentry is selective and may be the same day or later.",
       "If price challenges the strike, review DTE, assignment risk and available defensive alternatives.",
