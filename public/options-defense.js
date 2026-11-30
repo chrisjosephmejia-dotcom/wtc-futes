@@ -19,6 +19,15 @@ const css=document.createElement("style");css.textContent=[
 ".wd-line{display:flex;justify-content:space-between;gap:10px;font-size:12px;margin:7px 0}",
 ".wd-line span{color:#a3b3c8}",".wd-campaign summary{font-size:12px;color:#67d5ff;cursor:pointer}",
 ".wd-leg{font-size:11px;color:#a3b3c8;margin:4px 0}",
+".wd-advice{border:1px solid #376075;border-radius:12px;background:#0b2131;padding:13px;margin:12px 0}",
+".wd-advice-title{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:#90b8d5}",
+".wd-advice-action{font-size:20px;font-weight:900;margin:6px 0;color:#edf5ff}",
+".wd-advice p{color:#bbcad9;font-size:12px;line-height:1.6;margin:7px 0}",
+".wd-advice ul{margin:8px 0 0 18px;padding:0;color:#c4d0df;font-size:12px;line-height:1.6}",
+".wd-advice li{margin:4px 0}",
+".wd-advice .wd-targets{border-top:1px solid #27495b;margin-top:10px;padding-top:10px}",
+".wd-advice .wd-targets strong{color:#f1f5f9}",
+".wd-advice .wd-limit{font-size:11px;color:#ffd45a;margin-top:9px}",
 "@media(max-width:640px){.wd-metrics{grid-template-columns:1fr 1fr}}"
 ].join("\n");document.head.append(css);
 const panel=document.createElement("section");panel.className="wd-panel";existing.insertAdjacentElement("afterend",panel);
@@ -98,6 +107,34 @@ function render(){
  metric(m,"Short strike",leg?"$"+Number(leg.strike).toFixed(2):"—");
  metric(m,"Price reference",p.data?"$"+p.data.price.toFixed(2):"—");
  panel.append(m);
+ // Decision support uses only recorded positions, underlying price, and conditional thresholds.
+ // Never equate the short stock-price distance with an executable option mark.
+ const suggested=window.WTCOptionsAdvice?.evaluate({
+   ticker:selected,state:mode,position:leg||null,campaign:campaign||null,
+   price:p.data?.price,priceValid:p.valid,todayChicago:sheet.todayChicago
+ });
+ if(suggested){
+   const advice=el("div","wd-advice");
+   advice.append(el("div","wd-advice-title","Suggested next action"));
+   advice.append(el("div","wd-advice-action",suggested.status));
+   advice.append(el("p","",suggested.reason));
+   if(suggested.targets && leg){
+     const targets=el("div","wd-targets");
+     if(suggested.targets.campaignRecoveryAsk!==null)
+       line(targets,"Campaign approximately flat at buyback ≤","$"+suggested.targets.campaignRecoveryAsk.toFixed(2)+" / share");
+     if(suggested.targets.leg70Ask!==null)
+       line(targets,"70% current-leg profit at buyback ≤","$"+suggested.targets.leg70Ask.toFixed(2)+" / share");
+     targets.append(el("p","wd-small","These are conditional buyback prices, not live quotes. Campaign break-even excludes future execution fees."));
+     advice.append(targets);
+   }
+   if(suggested.conditions?.length){
+     const list=el("ul","");
+     for(const condition of suggested.conditions)list.append(el("li","",condition));
+     advice.append(list);
+   }
+   advice.append(el("p","wd-limit",suggested.limitation));
+   panel.append(advice);
+ }
  const text=["Sheet read "+new Date(sheet.readAt).toLocaleTimeString()];
  if(p.data)text.push(p.data.source+" "+new Date(p.data.time).toLocaleTimeString()+(p.valid?"":" · stale/unverified"));
  if(leg){text.push("Expiration "+leg.expiration);if(p.data)text.push("Gap to strike "+((leg.strike-p.data.price)/leg.strike*100).toFixed(2)+"%");}
