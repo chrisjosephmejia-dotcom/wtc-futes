@@ -51,3 +51,11 @@ test("ex-dividend date is visible beneath option values, with details collapsed"
  assert.match(defense,/wd-exdiv\.watch/);
  assert.doesNotMatch(defense,/Ex-dividend \/ low time value — assignment review/);
 });
+
+test("public issuer schedule fallback is displayed even when option quote data is absent",()=>{
+ assert.match(defense,/ticker:selected,today:sheet\.todayChicago/);
+ assert.match(defense,/window\.WTCExDividend\?\.summarize/);
+ assert.match(defense,/if\(exDiv\)/);
+ assert.match(defense,/advice\.append\(strip\)/);
+ assert.match(defense,/View issuer calendar/);
+});
