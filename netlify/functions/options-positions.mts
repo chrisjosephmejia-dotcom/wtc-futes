@@ -3,6 +3,7 @@ import { createHash, createHmac, createSign, randomBytes, timingSafeEqual } from
 import { extractOpenCalls } from "./lib/options-ledger.mjs";
 import { buildCampaigns } from "./lib/options-campaigns.mjs";
 import { exactQuote,occCallSymbol,valueCall } from "./lib/option-fundamentals.mjs";
+import { SheetsReadError, sheetsBatchGetWithRetry } from "./lib/sheets-retry.mjs";
 
 const SHEET_SCOPE="https://www.googleapis.com/auth/spreadsheets.readonly";
 const COOKIE="__Host-wtc-positions";
@@ -149,9 +150,8 @@ async function getSheetPositions(){
   uri.searchParams.set("valueRenderOption","FORMATTED_VALUE");
   uri.searchParams.append("ranges","'Traditional IRA'!A1:T1000");
   uri.searchParams.append("ranges","'Audi Wheel'!A1:T1000");
-  const response=await fetch(uri.toString(),{headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(10000)});
-  if(!response.ok)throw new Error("Google Sheets read failed ("+response.status+"). Confirm Viewer sharing and sheet ID.");
-  const result:any=await response.json();
+  // Retry transient Google API 5xx/429 rather than misdiagnosing them as sharing problems.
+  const result:any=await sheetsBatchGetWithRetry(uri.toString(),token);
   const ranges=result.valueRanges;
   if(!Array.isArray(ranges)||ranges.length!==2)throw new Error("Unexpected spreadsheet range response.");
   const today=centralDate();
@@ -182,8 +182,10 @@ export default async (request:Request,_context:Context)=>{
   catch(error:any){
     // Never put credentials, tokens, or complete Google API responses in the payload.
     const message=String(error?.message||"Unknown error");
-    const safe=/Google Sheets read failed|not configured|Unexpected spreadsheet|authentication failed/.test(message)?message:"Unable to read WTC Options right now.";
-    return json({error:safe,authenticated:true},503);
+    const safe=error instanceof SheetsReadError?error.message:
+      /not configured|Unexpected spreadsheet|authentication failed/.test(message)?message:
+      "Unable to read WTC Options right now.";
+    return json({error:safe,authenticated:true,retryable:error instanceof SheetsReadError?error.retryable:false},503);
   }
 };
 export const config:Config={path:"/api/positions",rateLimit:{action:"rate_limit",aggregateBy:"ip",windowSize:60,windowLimit:30}};

@@ -101,14 +101,14 @@ function render(){
  const opened=rec.openCalls||[],active=history.activeCampaigns||[],p=getPrice(selected);
  const leg=opened[0],campaign=leg?active.find(c=>c.sourceRows.includes(leg.sourceRow)):null;
  const age=Date.now()-Date.parse(sheet.readAt);
- const sheetOld=!Number.isFinite(age)||age<0||age>300000;
+ const sheetOld=Boolean(sheet.syncError)||!Number.isFinite(age)||age<0||age>300000;
  const needsCheck=rec.safetyState==="RECONCILE"||Boolean(history.warnings?.length)||opened.length>1||
   (opened.length===1&&active.length!==1);
  let mode,reason;
  if(needsCheck){
   mode="RECONCILE";reason="Sheet mismatch — verify broker.";
  }else if(sheetOld){
-  mode="DATA CHECK";reason="Sheet older than 5m — refresh.";
+  mode="DATA CHECK";reason=sheet.syncError?"Sheet refresh failed — prior snapshot only.":"Sheet older than 5m — refresh.";
  }else if(opened.length===0){
   mode="UNCOVERED";reason="No open call logged; verify broker.";
  }else if(campaign&&campaign.rollCount>0){

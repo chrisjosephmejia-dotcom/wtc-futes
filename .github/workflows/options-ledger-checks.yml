@@ -10,6 +10,7 @@ on:
       - 'netlify/functions/lib/options-ledger.mts'
       - 'netlify/functions/lib/options-campaigns.mts'
       - 'netlify/functions/lib/option-fundamentals.mts'
+      - 'netlify/functions/lib/sheets-retry.mts'
       - 'tests/options-ledger.test.mts'
       - 'tests/options-campaigns.test.mts'
       - 'tests/nyse-sessions.test.mts'
@@ -19,6 +20,7 @@ on:
       - 'tests/options-advice.test.mts'
       - 'tests/options-compact-ui.test.mts'
       - 'tests/option-fundamentals.test.mts'
+      - 'tests/sheets-retry.test.mts'
       - 'public/index.html'
       - '.github/workflows/options-ledger-checks.yml'
 jobs:
@@ -30,7 +32,7 @@ jobs:
         with:
           node-version: '24'
       - name: Run ledger parser tests
-        run: node --experimental-strip-types --test tests/options-ledger.test.mts tests/options-campaigns.test.mts tests/nyse-sessions.test.mts tests/options-advice.test.mts tests/options-compact-ui.test.mts tests/option-fundamentals.test.mts
+        run: node --experimental-strip-types --test tests/options-ledger.test.mts tests/options-campaigns.test.mts tests/nyse-sessions.test.mts tests/options-advice.test.mts tests/options-compact-ui.test.mts tests/option-fundamentals.test.mts tests/sheets-retry.test.mts
       - name: Check browser panel syntax
         run: |
           node --check public/position-reader.js
