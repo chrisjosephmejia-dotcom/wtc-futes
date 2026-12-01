@@ -114,3 +114,61 @@ test("an already expired open leg remains a reconciliation issue",()=>{
  assert.equal(x.status,"RECONCILE EXPIRATION");
  assert.equal(x.urgencyLevel,0);
 });
+
+test("SPY 729 at 736.58, six DTE: Level 3 at $739.94 or Dec 3 if ITM",()=>{
+ const x=evaluate({...base,ticker:"SPY",todayChicago:"2026-12-01",price:736.58,
+   position:{strike:729,expiration:"2026-12-07",contracts:4,entryPrice:8.56}});
+ assert.equal(x.urgencyLevel,2);
+ assert.equal(x.nextLevel?.price,739.94);
+ assert.equal(x.nextLevel?.priceLevel,3);
+ assert.equal(x.nextLevel?.calendar?.date,"2026-12-03");
+ assert.equal(x.nextLevel?.calendar?.priceAtLeast,729);
+ assert.equal(x.nextLevel?.calendar?.level,3);
+});
+
+test("Level 1 mildly ITM, over seven DTE: next price +0.75%, or seven-DTE date if still ITM",()=>{
+ const x=evaluate({...base,todayChicago:"2026-12-01",price:661,
+   position:{...base.position,expiration:"2026-12-18"}});
+ assert.equal(x.urgencyLevel,1);
+ assert.equal(x.nextLevel?.price,664.95);
+ assert.equal(x.nextLevel?.priceLevel,2);
+ assert.equal(x.nextLevel?.calendar?.date,"2026-12-11");
+ assert.equal(x.nextLevel?.calendar?.priceAtLeast,660);
+});
+
+test("If level 2 and 8 to 14 DTE, price alone can trigger Level 3 at 3% ITM",()=>{
+ const x=evaluate({...base,todayChicago:"2026-12-04",price:669,
+   position:{...base.position,expiration:"2026-12-18"}});
+ assert.equal(x.urgencyLevel,2);
+ assert.equal(x.nextLevel?.price,679.80);
+ assert.equal(x.nextLevel?.priceLevel,3);
+ assert.equal(x.nextLevel?.calendar?.date,"2026-12-11");
+ assert.equal(x.nextLevel?.calendar?.priceAtLeast,669.90);
+});
+
+test("At four DTE, a mildly OTM level 2 call reaches level 3 at strike",()=>{
+ const x=evaluate({...base,todayChicago:"2026-12-03",price:659.5,
+   position:{...base.position,expiration:"2026-12-07"}});
+ assert.equal(x.urgencyLevel,1); // OTM and >2 DTE: no false escalation.
+ assert.equal(x.nextLevel?.price,660);
+ assert.equal(x.nextLevel?.priceLevel,3);
+});
+
+test("At two DTE within 0.5% below strike, next level is ITM strike",()=>{
+ const x=evaluate({...base,todayChicago:"2026-12-05",price:659.5,
+   position:{...base.position,expiration:"2026-12-07"}});
+ assert.equal(x.urgencyLevel,2);
+ assert.equal(x.nextLevel?.price,660);
+ assert.equal(x.nextLevel?.priceLevel,3);
+});
+
+test("No higher level after Level 3; no price trigger if quote or ledger stale",()=>{
+ const hot=evaluate({...base,todayChicago:"2026-12-03",price:660.1,
+   position:{...base.position,expiration:"2026-12-07"}});
+ assert.equal(hot.urgencyLevel,3);
+ assert.equal(hot.nextLevel,null);
+ for(const state of ["DATA CHECK","RECONCILE"]){
+   const unsafe=evaluate({...base,state,price:800});
+   assert.equal(unsafe.nextLevel,undefined);
+ }
+});
