@@ -41,6 +41,13 @@ const css=document.createElement("style");css.textContent=[
 ".wd-next-level{margin:7px 0 9px;padding:8px 10px;border:1px solid #47718a;border-radius:9px;background:#10283a}",
 ".wd-next-level-label{font-size:10px;font-weight:800;letter-spacing:.06em;color:#85ccef}",
 ".wd-next-level-value{font-size:15px;font-weight:900;color:#eef9ff;margin-top:3px;line-height:1.5}",
+".wd-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:9px 0}",
+".wd-value{border:1px solid #30546a;background:#10283a;border-radius:9px;padding:9px}",
+".wd-value-label{font-size:10px;color:#9ecce0;text-transform:uppercase}",
+".wd-value-price{font-weight:900;color:#eaf7ff;font-size:18px;margin-top:3px}",
+".wd-dividend-risk{font-size:12px;color:#ffd45a;margin:8px 0}",
+".wd-fund-details{font-size:12px;color:#a3b3c8;margin:6px 0}",
+"@media(max-width:640px){.wd-values{grid-template-columns:1fr 1fr}}",
 "@media(max-width:640px){.wd-metrics{grid-template-columns:1fr 1fr}}"
 ].join("\n");document.head.append(css);
 const panel=document.createElement("section");panel.className="wd-panel";existing.insertAdjacentElement("afterend",panel);
@@ -123,9 +130,16 @@ function render(){
  panel.append(m);
  // Decision support uses only recorded positions, underlying price, and conditional thresholds.
  // Never equate the short stock-price distance with an executable option mark.
+ const valuation=sheet.fundamentals?.[selected]||null;
+ const valTime=Date.parse(String(valuation?.quoteAt||""));
+ const valSpot=Number(valuation?.underlying);
+ const valuationFresh=valuation?.status==="FRESH"&&Number.isFinite(valTime)&&
+   Date.now()-valTime>=-30000&&Date.now()-valTime<=300000&&
+   p.valid&&Number.isFinite(valSpot)&&Math.abs(valSpot-p.data.price)/p.data.price<0.005;
  const suggested=window.WTCOptionsAdvice?.evaluate({
    ticker:selected,state:mode,position:leg||null,campaign:campaign||null,
-   price:p.data?.price,priceValid:p.valid,todayChicago:sheet.todayChicago
+   price:p.data?.price,priceValid:p.valid,todayChicago:sheet.todayChicago,
+   fundamentals:valuationFresh?valuation:null
  });
  if(suggested){
    const advice=el("div","wd-advice");
@@ -161,6 +175,47 @@ function render(){
        box.append(el("div","wd-next-level-label","NEXT LEVEL "+(next.priceLevel||next.calendar?.level||"")));
        box.append(el("div","wd-next-level-value",segments.join(" · OR · ")));
        advice.append(box);
+     }
+   }
+   if(leg){
+     const values=el("div","wd-values");
+     const item=(label,val)=>{
+       const box=el("div","wd-value");
+       box.append(el("div","wd-value-label",label));
+       box.append(el("div","wd-value-price",val));
+       values.append(box);
+     };
+     const intrinsic=valuationFresh?valuation.intrinsic:(p.valid?Math.max(0,p.data.price-Number(leg.strike)):null);
+     const formatted=n=>Number.isFinite(n)?"$"+Number(n).toFixed(2):"—";
+     item("Intrinsic",formatted(intrinsic));
+     item("Extrinsic · mid",valuationFresh?formatted(valuation.extrinsicMid):"—");
+     item("Buyback ask",valuationFresh?formatted(valuation.optionAsk):"—");
+     advice.append(values);
+     if(valuationFresh){
+       const fund=valuation.assignmentSignal;
+       if(fund==="DIVIDEND_REVIEW")
+         advice.append(el("p","wd-dividend-risk","Ex-dividend / low time value — assignment review"));
+       else if(fund==="LOW_TIME_VALUE")
+         advice.append(el("p","wd-dividend-risk","Low time value near expiry — assignment review"));
+       else if(fund==="TIME_VALUE_BUFFER")
+         advice.append(el("p","wd-fund-details","Time value remains; no automatic roll."));
+       const context=el("details","wd-why");
+       context.append(el("summary","","Option quote / dividend details"));
+       const detail=el("p","wd-fund-details",
+         "Tastytrade bid "+formatted(valuation.optionBid)+" · ask "+
+         formatted(valuation.optionAsk)+" · extrinsic bid "+formatted(valuation.extrinsicBid)+
+         " · extrinsic ask "+formatted(valuation.extrinsicAsk));
+       context.append(detail);
+       if(valuation.dividendNextDate){
+         const divText="Next indicated ex-date "+valuation.dividendNextDate+
+           (Number.isFinite(valuation.dividendAmount)?" · indicated dividend "+formatted(valuation.dividendAmount):"")+
+           " · verify issuer";
+         context.append(el("p","wd-fund-details",divText));
+       }else context.append(el("p","wd-fund-details","No reliable next ex-dividend date from this quote source."));
+       context.append(el("p","wd-fund-details","Indicative quotes and dates; no assignment probability or executable roll price. Source timestamps apply."));
+       advice.append(context);
+     }else{
+       advice.append(el("p","wd-compact","Extrinsic unavailable — option quote missing, stale or mismatched."));
      }
    }
    if(suggested.targets&&leg){

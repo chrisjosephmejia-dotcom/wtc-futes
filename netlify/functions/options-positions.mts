@@ -2,6 +2,7 @@ import type { Config, Context } from "@netlify/functions";
 import { createHash, createHmac, createSign, randomBytes, timingSafeEqual } from "node:crypto";
 import { extractOpenCalls } from "./lib/options-ledger.mjs";
 import { buildCampaigns } from "./lib/options-campaigns.mjs";
+import { exactQuote,occCallSymbol,valueCall } from "./lib/option-fundamentals.mjs";
 
 const SHEET_SCOPE="https://www.googleapis.com/auth/spreadsheets.readonly";
 const COOKIE="__Host-wtc-positions";
@@ -58,6 +59,83 @@ async function googleAccessToken(){
   cachedToken={token:result.access_token,expiresAt:Date.now()+Number(result.expires_in)*1000};
   return cachedToken.token;
 }
+// Read-only Tastytrade REST quote snapshot. No order permissions, trade routes,
+// user-supplied OCC symbols, or browser-visible OAuth credentials.
+const TASTY_BASE="https://api.tastyworks.com";
+let tastyToken:{value:string;expiresAt:number}|null=null;
+async function tastyAccessToken():Promise<string>{
+ if(tastyToken && tastyToken.expiresAt>Date.now()+60000)return tastyToken.value;
+ const clientSecret=env("TASTY_CLIENT_SECRET"),refreshToken=env("TASTY_REFRESH_TOKEN");
+ if(!clientSecret||!refreshToken)throw new Error("not_configured");
+ const response=await fetch(TASTY_BASE+"/oauth/token",{
+  method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","User-Agent":"wtc-options-fundamentals/1.0"},
+  body:JSON.stringify({grant_type:"refresh_token",refresh_token:refreshToken,client_secret:clientSecret}),
+  signal:AbortSignal.timeout(7000)
+ });
+ const body:any=await response.json().catch(()=>({}));
+ if(!response.ok||typeof body.access_token!=="string")throw new Error("auth_unavailable");
+ const expiry=Number(body.expires_in);
+ tastyToken={value:body.access_token,expiresAt:Date.now()+
+  Math.max(60,Math.min(Number.isFinite(expiry)&&expiry>0?expiry:900,900)-60)*1000};
+ return tastyToken.value;
+}
+async function tastyGET(path:string,token:string){
+ const response=await fetch(TASTY_BASE+path,{
+  headers:{"Authorization":"Bearer "+token,"User-Agent":"wtc-options-fundamentals/1.0","Accept":"application/json"},
+  signal:AbortSignal.timeout(8000)
+ });
+ if(!response.ok)throw new Error("tasty_http_"+response.status);
+ return await response.json();
+}
+async function readFundamentals(positions:{SPY:any;QQQ:any},today:string){
+ const records=(["SPY","QQQ"] as const).flatMap(ticker=>{
+  const open=positions[ticker]?.openCalls||[];
+  if(open.length!==1)return [];
+  const p=open[0];
+  try{
+   const symbol=occCallSymbol(ticker,p.expiration,p.strike);
+   return [{ticker,symbol,p}];
+  }catch{return [];}
+ });
+ const unavailable=(reason:string)=>{
+  const status=(ticker:"SPY"|"QQQ")=>{
+   const count=positions[ticker]?.openCalls?.length||0;
+   return {status:count===0?"NO_CALL":count>1?"RECONCILE":"UNAVAILABLE",reason};
+  };
+  return {SPY:status("SPY"),QQQ:status("QQQ")};
+ };
+ if(!records.length)return unavailable("No single open call to value.");
+ try{
+  const token=await tastyAccessToken();
+  const quotesURL=new URL(TASTY_BASE+"/market-data/by-type");
+  quotesURL.searchParams.set("equity",records.map(x=>x.ticker).join(","));
+  quotesURL.searchParams.set("equity-option",records.map(x=>x.symbol).join(","));
+  const metricsURL=new URL(TASTY_BASE+"/market-metrics");
+  metricsURL.searchParams.set("symbols",records.map(x=>x.ticker).join(","));
+  const [quotesResult,metricsResult]=await Promise.allSettled([
+   tastyGET(quotesURL.pathname+quotesURL.search,token),
+   tastyGET(metricsURL.pathname+metricsURL.search,token)
+  ]);
+  if(quotesResult.status!=="fulfilled")return unavailable("Tastytrade option quotes unavailable.");
+  const items=quotesResult.value?.data?.items||[];
+  const metricItems=metricsResult.status==="fulfilled"?metricsResult.value?.data?.items||[]:[];
+  const now=Date.now();
+  const result:any=unavailable("No matched quote for open contract.");
+  for(const x of records){
+   const equity=exactQuote(items,x.ticker,"Equity");
+   const option=exactQuote(items,x.symbol,"Equity Option");
+   const metric=metricItems.find((m:any)=>m?.symbol===x.ticker)||null;
+   result[x.ticker]=valueCall({
+    ticker:x.ticker,call:{strike:x.p.strike,expiration:x.p.expiration,contracts:x.p.contracts},
+    equityQuote:equity,optionQuote:option,metric,today,now
+   });
+  }
+  return result;
+ }catch{
+  return unavailable("Tastytrade fundamentals unavailable. Refresh later.");
+ }
+}
+
 function centralDate(){
   const parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
   const value=(type:string)=>parts.find(p=>p.type===type)?.value||"";
@@ -81,7 +159,8 @@ async function getSheetPositions(){
   const qqq=extractOpenCalls(ranges[1].values||[],"QQQ","Audi Wheel",today);
   const spyCampaigns=buildCampaigns(ranges[0].values||[],"SPY","Traditional IRA");
   const qqqCampaigns=buildCampaigns(ranges[1].values||[],"QQQ","Audi Wheel");
-  return {readAt:new Date().toISOString(),todayChicago:today,positions:{SPY:spy,QQQ:qqq},campaigns:{SPY:spyCampaigns,QQQ:qqqCampaigns},
+  const fundamentals=await readFundamentals({SPY:spy,QQQ:qqq},today);
+  return {readAt:new Date().toISOString(),todayChicago:today,positions:{SPY:spy,QQQ:qqq},fundamentals,campaigns:{SPY:spyCampaigns,QQQ:qqqCampaigns},
     disclaimer:"Ledger-only positions. This is not a real-time brokerage reconciliation. Confirm same-day trades and available shares before opening or rolling calls."};
 }
 export default async (request:Request,_context:Context)=>{
