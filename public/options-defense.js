@@ -38,6 +38,9 @@ const css=document.createElement("style");css.textContent=[
 ".wd-compact{font-size:12px;color:#a3b3c8;margin:4px 0}",
 ".wd-targets{display:flex;flex-wrap:wrap;gap:7px 16px}",
 ".wd-targets .wd-line{gap:6px;flex-wrap:wrap;margin:0}",
+".wd-next-level{margin:7px 0 9px;padding:8px 10px;border:1px solid #47718a;border-radius:9px;background:#10283a}",
+".wd-next-level-label{font-size:10px;font-weight:800;letter-spacing:.06em;color:#85ccef}",
+".wd-next-level-value{font-size:15px;font-weight:900;color:#eef9ff;margin-top:3px;line-height:1.5}",
 "@media(max-width:640px){.wd-metrics{grid-template-columns:1fr 1fr}}"
 ].join("\n");document.head.append(css);
 const panel=document.createElement("section");panel.className="wd-panel";existing.insertAdjacentElement("afterend",panel);
@@ -137,6 +140,28 @@ function render(){
      if(suggested.urgencyCriteria?.length)
        pieces.push(suggested.urgencyCriteria[0]);
      advice.append(el("p","wd-compact",pieces.join(" · ")));
+   }
+   if(suggested.nextLevel&&leg){
+     const next=suggested.nextLevel;
+     const segments=[];
+     const formatPrice=n=>"$"+Number(n).toFixed(2);
+     if(Number.isFinite(next.price)){
+       const gap=next.price-p.data.price;
+       segments.push(selected+" ≥ "+formatPrice(next.price)+
+         (Number.isFinite(gap)&&gap>0?" (+"+formatPrice(gap)+")":""));
+     }
+     if(next.calendar?.date){
+       const dateLabel=new Date(next.calendar.date+"T12:00:00Z").toLocaleDateString("en-US",
+         {month:"short",day:"numeric",timeZone:"UTC"});
+       segments.push(dateLabel+
+         (Number.isFinite(next.calendar.priceAtLeast)?" if ≥ "+formatPrice(next.calendar.priceAtLeast):""));
+     }
+     if(segments.length){
+       const box=el("div","wd-next-level");
+       box.append(el("div","wd-next-level-label","NEXT LEVEL "+(next.priceLevel||next.calendar?.level||"")));
+       box.append(el("div","wd-next-level-value",segments.join(" · OR · ")));
+       advice.append(box);
+     }
    }
    if(suggested.targets&&leg){
      const targets=el("div","wd-targets");
