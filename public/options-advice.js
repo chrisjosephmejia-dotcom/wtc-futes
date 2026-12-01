@@ -20,12 +20,12 @@ function defensiveUrgency(spot,strike,dte){
   const gapPct=Math.max(0,(strike-spot)/strike*100);
   const criteria=[];
   if(itm&&dte<5) criteria.push("ITM with fewer than 5 calendar DTE");
-  if(itm&&itmPct>=1.5&&dte<=7) criteria.push("at least 1.5% ITM with 7 DTE or less");
-  if(itm&&itmPct>=3&&dte<=14) criteria.push("at least 3% ITM with 14 DTE or less");
+  if(itm&&itmPct>=1.5-1e-9&&dte<=7) criteria.push("at least 1.5% ITM with 7 DTE or less");
+  if(itm&&itmPct>=3-1e-9&&dte<=14) criteria.push("at least 3% ITM with 14 DTE or less");
   if(criteria.length) return {level:3,criteria,itmPct,gapPct};
   if(itm&&dte<=7) criteria.push("strike challenged with 7 calendar DTE or less");
-  if(itm&&itmPct>=0.75) criteria.push("at least 0.75% ITM");
-  if(!itm&&dte<=2&&gapPct<=0.5) criteria.push("within 0.5% below strike and 2 DTE or less");
+  if(itm&&itmPct>=0.75-1e-9) criteria.push("at least 0.75% ITM");
+  if(!itm&&dte<=2&&gapPct<=0.5+1e-9) criteria.push("within 0.5% below strike and 2 DTE or less");
   return {level:criteria.length?2:1,criteria,itmPct,gapPct};
 }
 
