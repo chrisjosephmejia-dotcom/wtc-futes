@@ -40,3 +40,14 @@ test("next escalation price and calendar condition appear without expanding deta
  assert.match(defense,/next\.price-p\.data\.price/);
  assert.match(defense,/segments\.join\(" · OR · "\)/);
 });
+
+test("ex-dividend date is visible beneath option values, with details collapsed",()=>{
+ const valueIndex=defense.indexOf("advice.append(values)");
+ const exDivIndex=defense.indexOf('window.WTCExDividend?.summarize');
+ const detailsIndex=defense.indexOf('context.append(el("summary","","Option quote / dividend details"))');
+ assert.ok(valueIndex>=0&&exDivIndex>valueIndex&&detailsIndex>exDivIndex);
+ assert.match(defense,/advice\.append\(strip\)/);
+ assert.match(defense,/wd-exdiv\.danger/);
+ assert.match(defense,/wd-exdiv\.watch/);
+ assert.doesNotMatch(defense,/Ex-dividend \/ low time value — assignment review/);
+});

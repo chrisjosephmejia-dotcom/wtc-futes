@@ -16,9 +16,11 @@ on:
       - 'tests/nyse-sessions.test.mts'
       - 'public/position-reader.js'
       - 'public/options-defense.js'
+      - 'public/options-exdiv.js'
       - 'public/options-advice.js'
       - 'tests/options-advice.test.mts'
       - 'tests/options-compact-ui.test.mts'
+      - 'tests/options-exdiv.test.mts'
       - 'tests/option-fundamentals.test.mts'
       - 'tests/sheets-retry.test.mts'
       - 'public/index.html'
@@ -32,9 +34,10 @@ jobs:
         with:
           node-version: '24'
       - name: Run ledger parser tests
-        run: node --experimental-strip-types --test tests/options-ledger.test.mts tests/options-campaigns.test.mts tests/nyse-sessions.test.mts tests/options-advice.test.mts tests/options-compact-ui.test.mts tests/option-fundamentals.test.mts tests/sheets-retry.test.mts
+        run: node --experimental-strip-types --test tests/options-ledger.test.mts tests/options-campaigns.test.mts tests/nyse-sessions.test.mts tests/options-advice.test.mts tests/options-compact-ui.test.mts tests/options-exdiv.test.mts tests/option-fundamentals.test.mts tests/sheets-retry.test.mts
       - name: Check browser panel syntax
         run: |
           node --check public/position-reader.js
           node --check public/options-defense.js
+          node --check public/options-exdiv.js
           node --check public/options-advice.js

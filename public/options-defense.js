@@ -47,6 +47,14 @@ const css=document.createElement("style");css.textContent=[
 ".wd-value-price{font-weight:900;color:#eaf7ff;font-size:18px;margin-top:3px}",
 ".wd-dividend-risk{font-size:12px;color:#ffd45a;margin:8px 0}",
 ".wd-fund-details{font-size:12px;color:#a3b3c8;margin:6px 0}",
+".wd-exdiv{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;margin:0 0 7px;padding:8px 10px;border:1px solid #304759;background:#0d1b2c;border-radius:9px}",
+".wd-exdiv-key{font-size:10px;font-weight:900;letter-spacing:.05em;color:#9ab5cb}",
+".wd-exdiv-date{font-size:13px;color:#e4f4ff;font-weight:850}",
+".wd-exdiv-status{font-size:10px;font-weight:900;letter-spacing:.03em;margin-left:auto;color:#8ca9c1}",
+".wd-exdiv.watch{border-color:#76632e;background:#2a2616}",
+".wd-exdiv.watch .wd-exdiv-status{color:#ffd45a}",
+".wd-exdiv.danger{border-color:#984957;background:#321b28}",
+".wd-exdiv.danger .wd-exdiv-status{color:#ff9eab}",
 "@media(max-width:640px){.wd-values{grid-template-columns:1fr 1fr}}",
 "@media(max-width:640px){.wd-metrics{grid-template-columns:1fr 1fr}}"
 ].join("\n");document.head.append(css);
@@ -191,14 +199,24 @@ function render(){
      item("Extrinsic · mid",valuationFresh?formatted(valuation.extrinsicMid):"—");
      item("Buyback ask",valuationFresh?formatted(valuation.optionAsk):"—");
      advice.append(values);
+     // Compact, issuer-unverified ex-div line; full detail stays collapsed.
+     const exDiv=window.WTCExDividend?.summarize({
+       fresh:valuationFresh,
+       date:valuation?.dividendNextDate,days:valuation?.dividendDays,
+       amount:valuation?.dividendAmount,expiration:leg.expiration,
+       itm:valuationFresh&&valuation.intrinsic>0,
+       assignmentSignal:valuation?.assignmentSignal
+     });
+     if(exDiv){
+       const strip=el("div","wd-exdiv "+exDiv.level);
+       strip.append(el("span","wd-exdiv-key",exDiv.label),el("strong","wd-exdiv-date",exDiv.value));
+       if(exDiv.hint)strip.append(el("span","wd-exdiv-status",exDiv.hint));
+       advice.append(strip);
+     }
      if(valuationFresh){
        const fund=valuation.assignmentSignal;
-       if(fund==="DIVIDEND_REVIEW")
-         advice.append(el("p","wd-dividend-risk","Ex-dividend / low time value — assignment review"));
-       else if(fund==="LOW_TIME_VALUE")
+       if(fund==="LOW_TIME_VALUE")
          advice.append(el("p","wd-dividend-risk","Low time value near expiry — assignment review"));
-       else if(fund==="TIME_VALUE_BUFFER")
-         advice.append(el("p","wd-fund-details","Time value remains; no automatic roll."));
        const context=el("details","wd-why");
        context.append(el("summary","","Option quote / dividend details"));
        const detail=el("p","wd-fund-details",
