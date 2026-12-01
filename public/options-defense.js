@@ -201,11 +201,12 @@ function render(){
      advice.append(values);
      // Compact, issuer-unverified ex-div line; full detail stays collapsed.
      const exDiv=window.WTCExDividend?.summarize({
+       ticker:selected,today:sheet.todayChicago,
        fresh:valuationFresh,
        date:valuation?.dividendNextDate,days:valuation?.dividendDays,
        amount:valuation?.dividendAmount,expiration:leg.expiration,
-       itm:valuationFresh&&valuation.intrinsic>0,
-       assignmentSignal:valuation?.assignmentSignal
+       itm:p.valid&&p.data.price>Number(leg.strike),
+       assignmentSignal:valuationFresh?valuation?.assignmentSignal:null
      });
      if(exDiv){
        const strip=el("div","wd-exdiv "+exDiv.level);
@@ -224,15 +225,31 @@ function render(){
          formatted(valuation.optionAsk)+" · extrinsic bid "+formatted(valuation.extrinsicBid)+
          " · extrinsic ask "+formatted(valuation.extrinsicAsk));
        context.append(detail);
-       if(valuation.dividendNextDate){
-         const divText="Next indicated ex-date "+valuation.dividendNextDate+
-           (Number.isFinite(valuation.dividendAmount)?" · indicated dividend "+formatted(valuation.dividendAmount):"")+
-           " · verify issuer";
-         context.append(el("p","wd-fund-details",divText));
-       }else context.append(el("p","wd-fund-details","No reliable next ex-dividend date from this quote source."));
+       if(exDiv?.available){
+         const from=el("p","wd-fund-details",exDiv.source+" · "+exDiv.confidence.toLowerCase()+
+           (exDiv.conflict?" · Sources disagree; check issuer":""));
+         context.append(from);
+         if(exDiv.url){
+           const link=el("a","wd-fund-details","View issuer calendar");
+           link.href=exDiv.url;link.target="_blank";link.rel="noopener noreferrer";
+           context.append(link);
+         }
+       }else context.append(el("p","wd-fund-details","Next ex-date unavailable; verify issuer schedule."));
        context.append(el("p","wd-fund-details","Indicative quotes and dates; no assignment probability or executable roll price. Source timestamps apply."));
        advice.append(context);
      }else{
+       // A scheduled ex-dividend date can be shown even without a fresh option quote.
+       if(exDiv?.available){
+         const context=el("details","wd-why");
+         context.append(el("summary","","Dividend source"));
+         context.append(el("p","wd-fund-details",exDiv.source+" · "+exDiv.confidence.toLowerCase()));
+         if(exDiv.url){
+           const link=el("a","wd-fund-details","View issuer calendar");
+           link.href=exDiv.url;link.target="_blank";link.rel="noopener noreferrer";
+           context.append(link);
+         }
+         advice.append(context);
+       }
        advice.append(el("p","wd-compact","Extrinsic unavailable — option quote missing, stale or mismatched."));
      }
    }
