@@ -95,14 +95,32 @@ function evaluate(input){
     ...base,status:"RECONCILE EXPIRATION",
     reason:"An open short call has an expiration in the past. Verify whether it expired, was assigned or was closed."
   };
+  const fundamentals=input?.fundamentals?.status==="FRESH" &&
+    Number.isFinite(Date.parse(String(input.fundamentals.quoteAt))) &&
+    (Date.now()-Date.parse(String(input.fundamentals.quoteAt)))>=-30000 &&
+    (Date.now()-Date.parse(String(input.fundamentals.quoteAt)))<=300000 &&
+    Number.isFinite(Number(input.fundamentals.underlying)) &&
+    Math.abs(Number(input.fundamentals.underlying)-spot)/spot<0.005
+    ?input.fundamentals:null;
   const urgency=defensiveUrgency(spot,shortStrike,dte);
   const risk={urgencyLevel:urgency.level,urgencyCriteria:urgency.criteria,depthITMPct:urgency.itmPct,
     nextLevel:nextUrgency(spot,shortStrike,dte,p.expiration,urgency.level)};
   const challenged=spot>=shortStrike;
+  if(challenged&&fundamentals?.assignmentSignal==="DIVIDEND_REVIEW"){
+    return {...base,...risk,status:"DIVIDEND / ASSIGNMENT REVIEW",urgencyLevel:3,
+      actionClass:"defense",
+      reason:"Tastytrade indicates an upcoming ex-dividend date and bid-side extrinsic value at or below the indicated dividend. An ITM short call deserves an early-assignment review now.",
+      conditions:[
+        "Check the ex-dividend date and announced cash distribution with the fund issuer; tastytrade's date/amount may be estimated.",
+        "Compare the current call's actual buyback cost with closing or a higher-strike UP/OUT roll; avoid assignment if share retention is paramount.",
+        "Early assignment is possible, not guaranteed. The stock's intrinsic value and option spread also matter."
+      ]
+    };
+  }
   if(challenged){
     if(urgency.level===3){
       return {...base,...risk,status:"ROLL DECISION REQUIRED",actionClass:"defense",
-        reason:"The short call is "+urgency.itmPct.toFixed(2)+"% ITM with "+dte+" calendar DTE. Your rule is not to leave calls ITM inside five DTE without a management decision. Evaluate whether to close or roll UP/OUT while the shares can still be retained; do not let an extension happen by default.",
+        reason:"The short call is "+urgency.itmPct.toFixed(2)+"% ITM with "+dte+" calendar DTE. Share retention needs an explicit close-versus-roll review. "+(fundamentals?.assignmentSignal==="TIME_VALUE_BUFFER"?"The fresh option still has time value; this urgency level is not an automatic roll order.":"Do not extend by default."),
         conditions:[
           "Make an explicit decision: close the short call, or compare UP/OUT rolls at a higher strike; accepting assignment conflicts with your share-retention mandate.",
           "Compare net roll credit or debit, additional time committed, new strike and how the entire campaign economics change.",
@@ -113,7 +131,7 @@ function evaluate(input){
     }
     if(urgency.level===2){
       return {...base,...risk,status:"PREPARE TO ROLL — UP/OUT",actionClass:"defense",
-        reason:"The short call is "+urgency.itmPct.toFixed(2)+"% ITM with "+dte+" calendar DTE. This is the preparation window: price and DTE justify lining up alternatives, not executing a roll automatically.",
+        reason:"The short call is "+urgency.itmPct.toFixed(2)+"% ITM with "+dte+" calendar DTE. "+(fundamentals?.assignmentSignal==="TIME_VALUE_BUFFER"?"Fresh option quotes still show time value; prepare alternatives, but no automatic roll.":"Prepare UP/OUT alternatives without forcing a roll."),
         conditions:[
           "Identify higher-strike UP/OUT candidates with the smallest sensible extension, seeking a positive net credit after fees and a high COP when feasible.",
           "Compare the improvement in strike against the extra days committed; don't judge a roll by credit alone.",
