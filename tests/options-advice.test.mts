@@ -142,8 +142,10 @@ test("If level 2 and 8 to 14 DTE, price alone can trigger Level 3 at 3% ITM",()=
  assert.equal(x.urgencyLevel,2);
  assert.equal(x.nextLevel?.price,679.80);
  assert.equal(x.nextLevel?.priceLevel,3);
- assert.equal(x.nextLevel?.calendar?.date,"2026-12-11");
- assert.equal(x.nextLevel?.calendar?.priceAtLeast,669.90);
+ // At $669, the underlying is under the 1.5% threshold required at 7 DTE.
+ // If spot stays $669, the calendar-only escalation occurs inside 5 DTE.
+ assert.equal(x.nextLevel?.calendar?.date,"2026-12-14");
+ assert.equal(x.nextLevel?.calendar?.priceAtLeast,660);
 });
 
 test("At four DTE, a mildly OTM level 2 call reaches level 3 at strike",()=>{
