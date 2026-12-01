@@ -32,3 +32,11 @@ test("ledger remains explicitly read-only and warns when no position is logged",
  assert.match(sheet,/70% BTC/);
  assert.match(sheet,/Not live option marks · no orders placed/);
 });
+
+test("next escalation price and calendar condition appear without expanding detail",()=>{
+ assert.match(defense,/suggested\.nextLevel/);
+ assert.match(defense,/NEXT LEVEL/);
+ assert.match(defense,/next\.calendar\.priceAtLeast/);
+ assert.match(defense,/next\.price-p\.data\.price/);
+ assert.match(defense,/segments\.join\(" · OR · "\)/);
+});
