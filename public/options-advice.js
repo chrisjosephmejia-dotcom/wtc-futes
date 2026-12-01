@@ -20,14 +20,49 @@ function defensiveUrgency(spot,strike,dte){
   const gapPct=Math.max(0,(strike-spot)/strike*100);
   const criteria=[];
   if(itm&&dte<5) criteria.push("ITM with fewer than 5 calendar DTE");
-  if(itm&&itmPct>=1.5&&dte<=7) criteria.push("at least 1.5% ITM with 7 DTE or less");
-  if(itm&&itmPct>=3&&dte<=14) criteria.push("at least 3% ITM with 14 DTE or less");
+  if(itm&&itmPct>=1.5-1e-9&&dte<=7) criteria.push("at least 1.5% ITM with 7 DTE or less");
+  if(itm&&itmPct>=3-1e-9&&dte<=14) criteria.push("at least 3% ITM with 14 DTE or less");
   if(criteria.length) return {level:3,criteria,itmPct,gapPct};
   if(itm&&dte<=7) criteria.push("strike challenged with 7 calendar DTE or less");
-  if(itm&&itmPct>=0.75) criteria.push("at least 0.75% ITM");
-  if(!itm&&dte<=2&&gapPct<=0.5) criteria.push("within 0.5% below strike and 2 DTE or less");
+  if(itm&&itmPct>=0.75-1e-9) criteria.push("at least 0.75% ITM");
+  if(!itm&&dte<=2&&gapPct<=0.5+1e-9) criteria.push("within 0.5% below strike and 2 DTE or less");
   return {level:criteria.length?2:1,criteria,itmPct,gapPct};
 }
+
+/**
+ * Determine the first higher urgency reachable by price today and by time at
+ * today's underlying quote. Uses defensiveUrgency itself, so trigger prices
+ * always match the recommendation engine. Values are rounded UP to a cent to
+ * avoid displaying a price that falls short of a percent threshold.
+ */
+const centsUp=n=>Math.ceil(n*100-1e-8)/100;
+const isoDaysBefore=(expiry,n)=>{
+ const d=new Date(expiry+"T12:00:00Z");
+ d.setUTCDate(d.getUTCDate()-n);
+ return d.toISOString().slice(0,10);
+};
+function nextUrgency(spot,strike,dte,expiry,level){
+ if(!Number.isFinite(spot)||!Number.isFinite(strike)||strike<=0||
+    !Number.isInteger(dte)||dte<0||level<1||level>=3)return null;
+ const candidates=[strike*0.995,strike,strike*1.0075,strike*1.015,strike*1.03]
+   .map(centsUp).filter((x,i,a)=>a.indexOf(x)===i).sort((a,b)=>a-b);
+ const now=candidates.filter(x=>x>spot+0.0000001)
+   .map(price=>({price,level:defensiveUrgency(price,strike,dte).level}))
+   .find(x=>x.level>level)||null;
+ let calendar=null;
+ for(let futureDte=dte-1;futureDte>=0;futureDte--){
+   const futureLevel=defensiveUrgency(spot,strike,futureDte).level;
+   if(futureLevel>level){
+     const minimum=candidates.find(price=>defensiveUrgency(price,strike,futureDte).level>level);
+     calendar={date:isoDaysBefore(expiry,futureDte),priceAtLeast:minimum??null,level:futureLevel};
+     break;
+   }
+ }
+ if(!now&&!calendar)return null;
+ return {price:now?.price??null,priceLevel:now?.level??null,
+   calendar,startingLevel:level};
+}
+
 function evaluate(input){
   const state=String(input?.state||"DATA CHECK");
   const p=input?.position||null;
@@ -61,7 +96,8 @@ function evaluate(input){
     reason:"An open short call has an expiration in the past. Verify whether it expired, was assigned or was closed."
   };
   const urgency=defensiveUrgency(spot,shortStrike,dte);
-  const risk={urgencyLevel:urgency.level,urgencyCriteria:urgency.criteria,depthITMPct:urgency.itmPct};
+  const risk={urgencyLevel:urgency.level,urgencyCriteria:urgency.criteria,depthITMPct:urgency.itmPct,
+    nextLevel:nextUrgency(spot,shortStrike,dte,p.expiration,urgency.level)};
   const challenged=spot>=shortStrike;
   if(challenged){
     if(urgency.level===3){
