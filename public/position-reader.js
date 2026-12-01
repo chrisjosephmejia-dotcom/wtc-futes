@@ -38,7 +38,7 @@ panel.innerHTML=`
 const fallback=document.querySelector(".quoteHero");
 if(fallback) fallback.insertAdjacentElement("beforebegin",panel);
 else controls.insertAdjacentElement("afterend",panel);
-let snapshot=null,current=(new URLSearchParams(location.search).get("ticker")||"SPY").toUpperCase();
+let snapshot=null,syncFailed=false,current=(new URLSearchParams(location.search).get("ticker")||"SPY").toUpperCase();
 if(!["SPY","QQQ"].includes(current))current="SPY";
 for(const symbol of ["SPY","QQQ"]){
  const button=document.createElement("button");button.type="button";button.textContent=symbol;button.dataset.symbol=symbol;
@@ -55,7 +55,7 @@ function paint(){
  const record=snapshot.positions?.[current];
  if(!record){setStatus("No ledger data for "+current+".");return;}
  const top=document.createElement("p");top.className="wtc-note";
- top.textContent=current+" · "+record.account+" · last trade "+(record.latestEntryDate||"unknown");
+ top.textContent=current+" · "+record.account+" · last trade "+(record.latestEntryDate||"unknown")+(syncFailed?" · PREVIOUS SNAPSHOT":"");
  target.append(top);
  if(record.openCalls?.length){
    for(const p of record.openCalls){
@@ -76,27 +76,36 @@ function paint(){
    warning.textContent="RECONCILE · "+record.warnings.join(" ");
    target.append(warning);
  }
- $("wtc-position-footer").textContent="Not live option marks · no orders placed.";
+ $("wtc-position-footer").textContent=syncFailed?"Previous data only — verify in brokerage; do not trade from this snapshot.":"Not live option marks · no orders placed.";
 }
 async function load(){
- window.dispatchEvent(new CustomEvent("wtc:positions",{detail:null}));
+ // Retain the previous snapshot in memory while reloading; never claim it is fresh if reload fails.
  setStatus("Syncing sheet…");
  $("wtc-refresh-positions").disabled=true;
  try{
    const res=await fetch("/api/positions",{credentials:"same-origin",cache:"no-store",headers:{"Accept":"application/json"}});
    const data=await res.json().catch(()=>({error:"Server returned an invalid response"}));
    if(res.status===401){
-     snapshot=null;$("wtc-position-login").hidden=false;
+     snapshot=null;syncFailed=false;window.dispatchEvent(new CustomEvent("wtc:positions",{detail:null}));$("wtc-position-login").hidden=false;
      setStatus("Locked — enter password.");paint();return;
    }
    if(!res.ok)throw new Error(data.error||"Unable to read spreadsheet");
    $("wtc-position-login").hidden=true;
-   snapshot=data;
+   snapshot=data;syncFailed=false;
    window.dispatchEvent(new CustomEvent("wtc:positions",{detail:data}));
    setStatus("Synced "+new Date(data.readAt).toLocaleTimeString());
    paint();
  }catch(error){
-   snapshot=null;setStatus("Sheet connection: "+(error.message||"unavailable"));paint();
+   syncFailed=true;
+   if(snapshot){
+     // Always suppress trading recommendations while displaying an older saved snapshot.
+     window.dispatchEvent(new CustomEvent("wtc:positions",{detail:{...snapshot,syncError:true}}));
+     setStatus("Refresh failed · prior snapshot only · "+(error.message||"unavailable"));
+   }else{
+     window.dispatchEvent(new CustomEvent("wtc:positions",{detail:null}));
+     setStatus("Sheet connection: "+(error.message||"unavailable"));
+   }
+   paint();
  }finally{$("wtc-refresh-positions").disabled=false;}
 }
 $("wtc-refresh-positions").addEventListener("click",load);
