@@ -174,3 +174,30 @@ test("No higher level after Level 3; no price trigger if quote or ledger stale",
    assert.equal(unsafe.nextLevel,undefined);
  }
 });
+
+test("fresh low extrinsic value near dividend date escalates to assignment review",()=>{
+ const x=evaluate({...base,price:665,
+  fundamentals:{status:"FRESH",quoteAt:new Date().toISOString(),underlying:665,
+    assignmentSignal:"DIVIDEND_REVIEW"}});
+ assert.equal(x.status,"DIVIDEND / ASSIGNMENT REVIEW");
+ assert.equal(x.urgencyLevel,3);
+ assert.match(x.reason,/ex-dividend/);
+});
+test("fresh meaningful time value does not force an early roll",()=>{
+ const x=evaluate({...base,price:665,
+  fundamentals:{status:"FRESH",quoteAt:new Date().toISOString(),underlying:665,
+    assignmentSignal:"TIME_VALUE_BUFFER"}});
+ assert.equal(x.urgencyLevel,2);
+ assert.equal(x.status,"PREPARE TO ROLL — UP/OUT");
+ assert.match(x.reason,/time value/);
+});
+test("stale option quote or mismatched spot never changes assignment alert",()=>{
+ const x=evaluate({...base,price:665,
+  fundamentals:{status:"FRESH",quoteAt:"2026-01-01T00:00:00Z",underlying:665,
+    assignmentSignal:"DIVIDEND_REVIEW"}});
+ assert.notEqual(x.status,"DIVIDEND / ASSIGNMENT REVIEW");
+ const y=evaluate({...base,price:665,
+  fundamentals:{status:"FRESH",quoteAt:new Date().toISOString(),underlying:650,
+    assignmentSignal:"DIVIDEND_REVIEW"}});
+ assert.notEqual(y.status,"DIVIDEND / ASSIGNMENT REVIEW");
+});
