@@ -44,6 +44,7 @@ export default async (_req:Request) => {
       ...lastStatus,
       strategyVersion:STRATEGY_VERSION,
       hybrid:{mode:"CLOSED",inEntry:false},
+      market:{...lastStatus.market,session:false,inEntry:false,feedActive:false},
       rawSignal:"WAIT",
       rawReason:clock.reason || "NYMEX SESSION CLOSED",
       previousPosition:previous.signal || "WAIT",
