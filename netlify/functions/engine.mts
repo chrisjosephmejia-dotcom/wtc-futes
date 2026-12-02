@@ -43,6 +43,7 @@ export default async (_req:Request) => {
     const flatCurrent:any={
       ...lastStatus,
       strategyVersion:STRATEGY_VERSION,
+      hybrid:{mode:"CLOSED",inEntry:false},
       rawSignal:"WAIT",
       rawReason:clock.reason || "NYMEX SESSION CLOSED",
       previousPosition:previous.signal || "WAIT",
@@ -66,6 +67,7 @@ export default async (_req:Request) => {
       return;
     }
     await s.setJSON("state",{...previous,signal:"WAIT",rawSignal:"WAIT",strategyVersion:STRATEGY_VERSION,riskLockDirection:null,checkedAt:flatCurrent.checkedAt});
+    await s.setJSON("status",{...flatCurrent,market:{...flatCurrent.market,session:false,inEntry:false,feedActive:false}});
     return;
   }
 
@@ -85,8 +87,9 @@ export default async (_req:Request) => {
     }
     const raw:any=await computeSignal();
     const previousRiskLock=previous.riskLockDirection||null;
-    const current:any=resolvePositionState(raw,previous.signal,openTrade,previousRiskLock);
-    const nextRiskLockDirection=current?.riskCap?.trigger
+    const eiaUsed=Array.isArray(ledger?.trades)&&ledger.trades.some((t:any)=>t.hybridMode==="EIA"&&t.eiaReleaseDate===raw.hybrid?.date);
+    const current:any=resolvePositionState(raw,previous.signal,openTrade,previousRiskLock,eiaUsed);
+    const nextRiskLockDirection=current?.riskCap?.trigger && current.hybridMode==="MORNING"
       ? (actionable(previous.signal)?previous.signal:null)
       : (lifecycleLockActive(raw,previousRiskLock)?previousRiskLock:null);
     const stateChanged=previous.signal !== current.signal;

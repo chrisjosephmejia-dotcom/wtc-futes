@@ -1,4 +1,5 @@
 import { getMclBars, type Bar } from "./mcl-data.mjs";
+import { hybridClock, eiaReference } from "./hybrid.mjs";
 
 type Side = "BUY" | "SELL" | "NEUTRAL";
 
@@ -13,7 +14,7 @@ function parts(ts:number|Date){
   const out:Record<string,string> = {};
   for (const p of new Intl.DateTimeFormat("en-US",{
     timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit",weekday:"short",
-    hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false
+    hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"
   }).formatToParts(d)) out[p.type]=p.value;
   return {
     date:`${out.year}-${out.month}-${out.day}`,
@@ -235,7 +236,10 @@ export async function computeSignal(){
   else if(buyAlignment)reason=`BULLISH ALIGNMENT · SCORE +${score} < +${buyThreshold}`;
   else if(sellAlignment)reason=`BEARISH ALIGNMENT · SCORE ${score} > -${sellThreshold}`;
 
+  const hybrid=hybridClock(now);
+  const referencePrice=eiaReference(sess,hybrid);
   return {
+    hybrid:{...hybrid,referencePrice},
     checkedAt:now.toISOString(),checkedAtLabel:np.label,
     signal,reason,
     market:{feedActive,session,inEntry,firstFive:clock.firstFive,sessionKey:clock.sessionKey,lastBar:new Date(last.t*1000).toISOString(),lastBarLabel:lp.label,lastBarOhlc:{open:round(last.o,2),high:round(last.h,2),low:round(last.l,2),close:round(last.c,2)},ageSec:Math.round(ageSec)},
