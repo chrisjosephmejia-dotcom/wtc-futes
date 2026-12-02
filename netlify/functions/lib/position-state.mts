@@ -1,4 +1,4 @@
-import { hybridClock } from "./hybrid.mjs";
+import { hybridClock } from "./hybrid.mts";
 export const LEGACY_VERSION="WTC MCL V1 · +1/-1 EXIT · SHADOW / NO HARD STOP";
 export const STRATEGY_VERSION="WTC MCL HYBRID · $15 MORNING / $25 EIA · SHADOW";
 export const HARD_STOP_POINTS:number|null=null;
