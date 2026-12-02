@@ -1,6 +1,7 @@
 import { store } from "./storage.mjs";
 import {
   STRATEGY_VERSION,
+  LEGACY_VERSION,
   actionable,
   HARD_STOP_POINTS,
   DEFAULT_TAKE_PROFIT_POINTS,
@@ -38,11 +39,13 @@ const STALE_FEED_INCIDENT = {
 const RISK_MODEL = {
   hardStopPoints:HARD_STOP_POINTS,
   hardStopGrossDollars:null,
+  morningStopGrossDollars:15,
+  eiaStopGrossDollars:25,
   defaultTakeProfitPoints:DEFAULT_TAKE_PROFIT_POINTS,
   defaultTakeProfitGrossDollars:DEFAULT_TAKE_PROFIT_POINTS === null ? null : DEFAULT_TAKE_PROFIT_POINTS*MCL_DOLLARS_PER_POINT,
-  uncappedWinnerExit:"No fixed take-profit or hard stop in MCL V1 SHADOW; exits at long <=+1, short >=-1, reversal or session close.",
-  intraminuteShadow:"Record 1-minute candle high/low MAE and MFE. Stop loss not enabled in MCL shadow research.",
-  lifecycleLockout:"No hard-risk stop is active in MCL V1; standard lifecycle / re-entry behavior otherwise retained.",
+  uncappedWinnerExit:"Morning: score exits, reversal within window, session close; EIA: release +120m. No take-profit.",
+  intraminuteShadow:"Sampled-price paper stops $15 morning / $25 EIA; candle high/low diagnostic only.",
+  lifecycleLockout:"Morning stop locks same direction until score reset. EIA one entry per release.",
   v3StartTradeNumber:V3_START_TRADE_NUMBER,
   v4StartTradeNumber:V4_START_TRADE_NUMBER,
 };
@@ -177,8 +180,7 @@ function normalizeTradeHistory(trades:any[]){
   const normalized=chronological.map((trade:any,index:number)=>{
     const tradeNumber=index+1;
     const next:any={...trade,tradeNumber};
-    if(tradeNumber >= V4_START_TRADE_NUMBER) next.strategyVersion=STRATEGY_VERSION;
-    else if(tradeNumber >= V3_START_TRADE_NUMBER) next.strategyVersion=LEGACY_V3_VERSION;
+    if(!next.strategyVersion) next.strategyVersion=LEGACY_VERSION;
     return next;
   });
   return normalized.reverse();
@@ -273,7 +275,12 @@ export async function updateSignalLog(current:any){
     trades.unshift({
       id:`${now}-${current.signal}`,
       tradeNumber,
-      strategyVersion:tradeNumber >= V4_START_TRADE_NUMBER ? STRATEGY_VERSION : (tradeNumber >= V3_START_TRADE_NUMBER ? LEGACY_V3_VERSION : (saved.strategyVersion || LEGACY_V3_VERSION)),
+      strategyVersion:STRATEGY_VERSION,
+      hybridMode:current.hybridMode,
+      eiaReleaseDate:current.hybridMode==="EIA"?current.hybrid?.date:null,
+      eiaExitMinute:current.hybridMode==="EIA"?current.hybrid?.exitMinute:null,
+      stopGrossDollars:current.hybridMode==="EIA"?25:15,
+      eiaReferencePrice:current.hybridMode==="EIA"?current.hybrid?.referencePrice:null,
       status:"OPEN",
       direction:current.signal,
       contract:mclContract(current?.instrument?.symbol),
@@ -351,6 +358,8 @@ export async function appendDecisionSnapshot(current:any){
     inEntry:current?.market?.inEntry ?? null,
     extensionBlocked:current?.extension?.blocked ?? null,
     riskCap:current?.riskCap || null,
+    hybrid:current?.hybrid || null,
+    hybridMode:current?.hybridMode || null,
     shadowStopTouched:current?.riskCap?.shadowRisk?.stopTouched ?? null,
     shadowStopPrice:Number.isFinite(Number(current?.riskCap?.shadowRisk?.stopPrice))?Number(current.riskCap.shadowRisk.stopPrice):null,
     shadowBarMfePoints:Number.isFinite(Number(current?.riskCap?.shadowRisk?.barMfePoints))?Number(current.riskCap.shadowRisk.barMfePoints):null,

@@ -13,4 +13,4 @@ jobs:
         with:
           node-version: '22'
       - name: Validate MCL timestamp and REST display isolation
-        run: node --experimental-strip-types --test tests/mcl-price-feed.test.mjs
+        run: node --experimental-strip-types --test tests/mcl-price-feed.test.mjs tests/mcl-hybrid.test.mjs
