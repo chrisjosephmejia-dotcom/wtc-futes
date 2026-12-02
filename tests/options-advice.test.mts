@@ -136,7 +136,7 @@ test("Level 1 mildly ITM, over seven DTE: next price +0.75%, or seven-DTE date i
  assert.equal(x.nextLevel?.calendar?.priceAtLeast,660);
 });
 
-test("If level 2 and 8 to 14 DTE, price alone can trigger Level 3 at 3% ITM",()=>{
+test("If level 2 and 14 DTE, price alone can trigger Level 3 at 3% ITM",()=>{
  const x=evaluate({...base,todayChicago:"2026-12-04",price:669,
    position:{...base.position,expiration:"2026-12-18"}});
  assert.equal(x.urgencyLevel,2);
@@ -201,3 +201,38 @@ test("stale option quote or mismatched spot never changes assignment alert",()=>
     assignmentSignal:"DIVIDEND_REVIEW"}});
  assert.notEqual(y.status,"DIVIDEND / ASSIGNMENT REVIEW");
 });
+
+test("3% ITM in 16-DTE QQQ campaign must show a Level 3 price trigger, not just a date",()=>{
+ const x=evaluate({...base,todayChicago:"2026-12-02",price:666.77,
+   position:{...base.position,expiration:"2026-12-18"}});
+ assert.equal(x.urgencyLevel,2);
+ assert.equal(x.dte,16);
+ assert.equal(x.nextLevel?.price,679.80);
+ assert.equal(x.nextLevel?.priceLevel,3);
+ assert.equal(x.nextLevel?.calendar?.date,"2026-12-14");
+ assert.equal(x.nextLevel?.calendar?.priceAtLeast,660);
+ const reached=evaluate({...base,todayChicago:"2026-12-02",price:679.80,
+   position:{...base.position,expiration:"2026-12-18"}});
+ assert.equal(reached.status,"ROLL DECISION REQUIRED");
+ assert.equal(reached.urgencyLevel,3);
+ assert.equal(reached.nextLevel,null);
+});
+
+test("deep ITM at 30 DTE triggers review; just below threshold stays Level 2",()=>{
+ const p={...base.position,expiration:"2027-01-01"};
+ const before=evaluate({...base,todayChicago:"2026-12-02",price:679.79,position:p});
+ const after=evaluate({...base,todayChicago:"2026-12-02",price:679.80,position:p});
+ assert.equal(before.urgencyLevel,2);
+ assert.equal(before.nextLevel?.price,679.80);
+ assert.equal(after.urgencyLevel,3);
+ assert.equal(after.status,"ROLL DECISION REQUIRED");
+});
+
+test("3% ITM with meaningful extrinsic value still asks for review, not automatic roll",()=>{
+ const x=evaluate({...base,todayChicago:"2026-12-02",price:679.8,
+   fundamentals:{status:"FRESH",quoteAt:new Date().toISOString(),underlying:679.8,assignmentSignal:"TIME_VALUE_BUFFER"}});
+ assert.equal(x.urgencyLevel,3);
+ assert.match(x.reason,/time value/);
+ assert.match(x.limitation,/no.*verified live ask/i);
+});
+

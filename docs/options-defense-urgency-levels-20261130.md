@@ -10,7 +10,7 @@ Automatic covered-call status is still based on the read-only WTC Options Sheet 
 | ITM with <=7 calendar DTE, or at least 0.75% ITM | 2 — Prepare | Prepare higher-strike UP/OUT roll candidates; minimize added time, prefer credit |
 | ITM with <5 calendar DTE | 3 — Decision | Explicit close-versus-roll decision required under the existing share-retention rule |
 | ITM at least 1.5% and <=7 DTE | 3 — Decision | Escalate earlier for significant ITM depth |
-| ITM at least 3% and <=14 DTE | 3 — Decision | Escalate deeper ITM cases before the last week |
+| ITM at least 3%, **regardless of DTE** | 3 — Decision | Review deep ITM early, even with significant time remaining; not an automatic roll |
 | OTM within 0.5% of strike and <=2 DTE | 2 — Expiration review | Near-strike warning, NOT a mandatory roll |
 | OTM, not near expiry/strike | 1 — Hold/Watch | Continue position or campaign monitoring |
 | Stale price/sheet, ambiguous trade rows | 0 — Verify | Withhold trade suggestion and refresh/reconcile |
@@ -20,6 +20,10 @@ At the strike, we count the position as challenged, but **ITM percentage** is ze
 ## Current SPY reference case
 
 On November 30, SPY $730.71, short 4 × $729 Dec 7 calls, exactly 7 DTE: **Level 2 — PREPARE TO ROLL — UP/OUT**. The position is about 0.235% ITM. The site advises evaluating alternatives, not placing an order.
+
+## QQQ example — Dec 2, 2026
+
+For the short QQQ $660 Dec 18 call (16 DTE), 3% ITM begins at **$679.80**. With QQQ at $666.77, the page displays **NEXT LEVEL 3 · QQQ ≥ $679.80 (+$13.03) · OR Dec 14 if ≥ $660**. Level 3 calls for a close-versus-roll review, with the actual extrinsic value and dividend exposure still informing the decision.
 
 ## Safeguards
 
