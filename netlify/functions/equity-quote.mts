@@ -3,6 +3,11 @@ import type { Context, Config } from "@netlify/functions";
 const BASE = "https://api.tastyworks.com";
 const USER_AGENT = "wtc-premium-vertex/1.0";
 
+class TastyAuthorizationError extends Error {
+  constructor(public readonly kind:"MISSING"|"REJECTED") {
+    super(kind==="MISSING"?"Tastytrade API credentials are not configured.":"Tastytrade OAuth grant rejected. Renew the grant in tastytrade and update Netlify production credentials.");
+  }
+}
 let tokenCache: { value: string; until: number } | null = null;
 let tokenRequest: Promise<string> | null = null;
 
@@ -12,7 +17,7 @@ async function getAccessToken(): Promise<string> {
   tokenRequest = (async () => {
     const clientSecret = (Netlify.env.get("TASTY_CLIENT_SECRET") || "").trim();
     const refreshToken = (Netlify.env.get("TASTY_REFRESH_TOKEN") || "").trim();
-    if (!clientSecret || !refreshToken) throw new Error("Tastytrade credentials missing from Netlify");
+    if (!clientSecret || !refreshToken) throw new TastyAuthorizationError("MISSING");
     const res = await fetch(`${BASE}/oauth/token`, {
       method: "POST",
       headers: { "User-Agent": USER_AGENT, "Content-Type": "application/json", "Accept": "application/json" },
@@ -21,9 +26,9 @@ async function getAccessToken(): Promise<string> {
     });
     const body: any = await res.json().catch(() => ({}));
     if (!res.ok || !body?.access_token) {
-      throw new Error(res.status === 400 || res.status === 401
-        ? `Tastytrade authentication rejected (${res.status}); verify the OAuth grant and client secret`
-        : `Tastytrade authentication failed (HTTP ${res.status})`);
+      if (res.status===400 || res.status===401 || res.status===403)
+        throw new TastyAuthorizationError("REJECTED");
+      throw new Error("Tastytrade authorization service unavailable (HTTP "+res.status+").");
     }
     const token = String(body.access_token);
     const expires = Number(body.expires_in);
@@ -66,6 +71,8 @@ export default async (req: Request, _context: Context) => {
         ok: false,
         ticker,
         httpStatus: quoteRes.status,
+        code: quoteRes.status===401?"TASTY_RECONNECT_REQUIRED":
+          quoteRes.status===403?"TASTY_DATA_PERMISSION":"TASTY_FEED_UNAVAILABLE",
         error: quoteRes.status === 403 ? "Tastytrade market-data permission denied (403); check account eligibility" : quoteRes.status === 429 ? "Tastytrade quote rate limit (429); retry shortly" : quoteBody?.error?.message || quoteBody?.message || `Quote unavailable (HTTP ${quoteRes.status})`,
       }, {
         status: quoteRes.ok ? 502 : quoteRes.status,
@@ -107,11 +114,15 @@ export default async (req: Request, _context: Context) => {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error: any) {
+    const auth=error instanceof TastyAuthorizationError;
     return Response.json({
       ok: false,
-      error: error?.name === "TimeoutError" ? "Tastytrade quote request timed out" : error?.message || "unexpected_error",
+      code: auth ? (error.kind==="MISSING"?"TASTY_CONFIG_MISSING":"TASTY_RECONNECT_REQUIRED") : "TASTY_FEED_UNAVAILABLE",
+      error: auth ? error.message :
+        error?.name === "TimeoutError" ? "Tastytrade quote request timed out" :
+        "Tastytrade feed unavailable. Check broker status and retry.",
     }, {
-      status: 500,
+      status: 503,
       headers: { "Cache-Control": "no-store" },
     });
   }

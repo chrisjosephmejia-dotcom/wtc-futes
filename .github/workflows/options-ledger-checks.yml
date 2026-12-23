@@ -7,6 +7,8 @@ on:
       - 'netlify/functions/lib/market-context.mts'
       - 'netlify/functions/lib/nyse-sessions.mts'
       - 'netlify/functions/vertex-signal.mts'
+      - 'netlify/functions/equity-quote.mts'
+      - 'netlify/functions/lib/equity-data.mts'
       - 'netlify/functions/lib/options-ledger.mts'
       - 'netlify/functions/lib/options-campaigns.mts'
       - 'netlify/functions/lib/option-fundamentals.mts'
@@ -23,6 +25,7 @@ on:
       - 'tests/options-exdiv.test.mts'
       - 'tests/option-fundamentals.test.mts'
       - 'tests/sheets-retry.test.mts'
+      - 'tests/tasty-feed-outage.test.mts'
       - 'public/index.html'
       - '.github/workflows/options-ledger-checks.yml'
 jobs:
@@ -34,7 +37,7 @@ jobs:
         with:
           node-version: '24'
       - name: Run ledger parser tests
-        run: node --experimental-strip-types --test tests/options-ledger.test.mts tests/options-campaigns.test.mts tests/nyse-sessions.test.mts tests/options-advice.test.mts tests/options-compact-ui.test.mts tests/options-exdiv.test.mts tests/option-fundamentals.test.mts tests/sheets-retry.test.mts
+        run: node --experimental-strip-types --test tests/options-ledger.test.mts tests/options-campaigns.test.mts tests/nyse-sessions.test.mts tests/options-advice.test.mts tests/options-compact-ui.test.mts tests/options-exdiv.test.mts tests/option-fundamentals.test.mts tests/sheets-retry.test.mts tests/tasty-feed-outage.test.mts
       - name: Check browser panel syntax
         run: |
           node --check public/position-reader.js

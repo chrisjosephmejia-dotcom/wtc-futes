@@ -14,7 +14,7 @@ async function accessToken(): Promise<string> {
   authPending = (async () => {
     const clientSecret=Netlify.env.get("TASTY_CLIENT_SECRET")?.trim();
     const refreshToken=Netlify.env.get("TASTY_REFRESH_TOKEN")?.trim();
-    if(!clientSecret||!refreshToken) throw new Error("Missing tastytrade credentials");
+    if(!clientSecret||!refreshToken) throw new Error("TASTY_CONFIG_MISSING");
     const r=await fetch(`${BASE}/oauth/token`, {
       method:"POST",
       headers:{"User-Agent":UA,"Content-Type":"application/json","Accept":"application/json"},
@@ -22,7 +22,7 @@ async function accessToken(): Promise<string> {
       signal:AbortSignal.timeout(7500),
     });
     const b:any=await json(r);
-    if(!r.ok||!b?.access_token) throw new Error(`Tastytrade OAuth failed (${r.status})`);
+    if(!r.ok||!b?.access_token) throw new Error([400,401,403].includes(r.status)?"TASTY_RECONNECT_REQUIRED":"TASTY_FEED_UNAVAILABLE");
     tokenCache={token:String(b.access_token),until:Date.now()+13*60*1000};
     return tokenCache.token;
   })();
