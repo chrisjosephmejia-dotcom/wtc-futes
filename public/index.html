@@ -56,12 +56,17 @@ function renderPoly(s){const p=s.polymarket||{};$('polyTilt').textContent=p.avai
 
 let generation=0,quoteController=null,vertexController=null;
 let quoteState='pending',vertexState='pending';
+let quoteFailureCode='',vertexFailureCode='';
+const needsTastyReconnect=code=>code==='TASTY_RECONNECT_REQUIRED'||code==='TASTY_CONFIG_MISSING';
 const quoteFields=['mark','bid','ask'];
 const vertexFields=['expiryDate','expiryMeta','fridayBias','downProb','upProb','fridayRange','rangePct','catalystCount','catalystMeta','outlookWhy','ccScore','cspScore','biasText','rangeLoc','vwapDist','rsi5','mom5','atr','rv','regTrend','move5','move20','dailyRsi','range20','range52','ema20Dist','ema200Dist'];
 function clearFields(fields){for(const id of fields){$(id).textContent='—'}}
 function resetDisplay(){
  clearFields([...quoteFields,...vertexFields]);
  $('stamp').textContent='Connecting to Tastytrade…';
+ $('expiryHint').textContent='Checking Tastytrade expirations…';
+ $('expirySelect').disabled=true;
+ $('expiryCalendar').disabled=true;
  $('decision').textContent='WAIT — LOADING DATA';$('decision').className='decisionText wait';
  $('reason').textContent='Waiting for verified market data and a new Vertex calculation.';
  $('setupTag').textContent='NO ACTIVE SIGNAL';
@@ -78,7 +83,11 @@ function feedBadge(){
   el.className='pill';
  }else if(quoteState==='ok'||vertexState==='ok'){
   el.textContent=quoteState==='ok'?'Quote loaded · vertex issue':'Vertex loaded · quote issue';el.className='pill bad';
- }else{el.textContent='Feed issue';el.className='pill bad'}
+ }else{
+  el.textContent=needsTastyReconnect(quoteFailureCode)||needsTastyReconnect(vertexFailureCode)
+   ?'Tastytrade reconnect needed':'Tastytrade unavailable';
+  el.className='pill bad';
+ }
 }
 async function getJson(path,ms,signal){
  const timeoutController=new AbortController();
@@ -88,7 +97,11 @@ async function getJson(path,ms,signal){
  try{
   const r=await fetch(path,{cache:'no-store',signal:timeoutController.signal});
   const data=await r.json().catch(()=>({}));
-  if(!r.ok||data.ok===false)throw new Error(data.error||data.auth?.reason||('HTTP '+r.status));
+  if(!r.ok||data.ok===false){
+    const error=new Error(data.error||data.auth?.reason||('HTTP '+r.status));
+    error.code=data.code||'TASTY_FEED_UNAVAILABLE';
+    throw error;
+  }
   return data;
  }catch(e){
   if(e.name==='AbortError'&&!signal.aborted)throw new Error('Timed out after '+Math.round(ms/1000)+' seconds');
@@ -122,11 +135,11 @@ async function loadQuote(id){
  try{
   const q=await getJson('/api/equity-quote?ticker='+encodeURIComponent(ticker),9000,quoteController.signal);
   if(id!==generation)return;
-  renderQuote(q);quoteState='ok';
+  renderQuote(q);quoteState='ok';quoteFailureCode='';
   window.dispatchEvent(new CustomEvent("wtc:market",{detail:{ticker:q.ticker,kind:"quote",price:q.mark??q.mid??q.last,timestamp:q.updatedAt??null}}));
  }catch(e){
   if(id!==generation)return;
-  quoteState='error';clearFields(quoteFields);
+  quoteState='error';quoteFailureCode=e?.code||'TASTY_FEED_UNAVAILABLE';clearFields(quoteFields);
   window.dispatchEvent(new CustomEvent("wtc:market",{detail:{ticker,kind:"quote",error:true}}));
   $('stamp').textContent='Quote unavailable: '+(e?.message||'Connection failed')+' · press Analyze / Refresh to retry';
  }finally{
@@ -139,7 +152,7 @@ async function loadVertex(id){
  try{
   const s=await getJson('/api/vertex-signal?ticker='+encodeURIComponent(ticker)+(selectedExpiry?'&expiry='+encodeURIComponent(selectedExpiry):''),19000,vertexController.signal);
   if(id!==generation)return;
-  renderVertex(s);vertexState='ok';
+  renderVertex(s);vertexState='ok';vertexFailureCode='';
   window.dispatchEvent(new CustomEvent("wtc:market",{detail:{ticker:s.ticker,kind:"vertex",price:s.intraday?.price,timestamp:s.intraday?.lastBarAt}}));
   if(quoteState==='error'&&Number.isFinite(Number(s.intraday?.price))){
    $('mark').textContent='≈$'+fmt(s.intraday.price);
@@ -147,7 +160,17 @@ async function loadVertex(id){
   }
  }catch(e){
   if(id!==generation)return;
-  vertexState='error';clearFields(vertexFields);
+  vertexState='error';vertexFailureCode=e?.code||'TASTY_FEED_UNAVAILABLE';clearFields(vertexFields);
+  availableDates=[];
+  const expiry=$('expirySelect');
+  expiry.replaceChildren();
+  const unavailable=document.createElement('option');
+  unavailable.value='';unavailable.textContent='Auto · feed unavailable';
+  expiry.append(unavailable);expiry.disabled=true;
+  const calendar=$('expiryCalendar');calendar.disabled=true;calendar.value='';
+  $('expiryHint').textContent=needsTastyReconnect(vertexFailureCode)
+   ?'Tastytrade API grant needs renewal · update Netlify production credentials.'
+   :'Expirations unavailable · Tastytrade feed is down. Retry after service recovers.';
   window.dispatchEvent(new CustomEvent("wtc:market",{detail:{ticker,kind:"vertex",error:true}}));
   $('decision').textContent='WAIT — DATA CHECK';$('decision').className='decisionText wait';
   $('reason').textContent='Vertex unavailable: '+(e?.message||'Connection failed')+'. No fresh trading signal. Press Analyze / Refresh to retry.';
@@ -168,7 +191,7 @@ function setTicker(v){
  if(ticker!==next){selectedExpiry='';availableDates=[]}ticker=next;$('tickerInput').value=ticker;$('ticker').textContent=ticker;
  const u=new URL(location.href);u.searchParams.set('ticker',ticker);if(selectedExpiry)u.searchParams.set('expiry',selectedExpiry);else u.searchParams.delete('expiry');history.replaceState({},'',u);
  window.dispatchEvent(new CustomEvent("wtc:market",{detail:{ticker,reset:true}}));
- quoteState='pending';vertexState='pending';resetDisplay();feedBadge();
+ quoteState='pending';vertexState='pending';quoteFailureCode='';vertexFailureCode='';resetDisplay();feedBadge();
  loadQuote(id);loadVertex(id);
 }
 
