@@ -121,6 +121,15 @@ export default async(req:Request,_ctx:Context)=>{
     polymarket:context.polymarket,
     factors,source:d.source,updatedAt:new Date().toISOString()
   },{headers:{"Cache-Control":"no-store"}});
- }catch(e:any){return Response.json({ok:false,error:e?.message||String(e)},{status:503,headers:{"Cache-Control":"no-store"}})}
+ }catch(e:any){
+  const raw=String(e?.message||"");
+  const code=raw==="TASTY_RECONNECT_REQUIRED"?"TASTY_RECONNECT_REQUIRED":
+    raw==="TASTY_CONFIG_MISSING"?"TASTY_CONFIG_MISSING":"TASTY_FEED_UNAVAILABLE";
+  const error=code==="TASTY_RECONNECT_REQUIRED"?
+    "Tastytrade OAuth grant rejected. Renew the grant and update Netlify production credentials.":
+    code==="TASTY_CONFIG_MISSING"?"Tastytrade API credentials are missing from Netlify.":
+    "Tastytrade market-data feed unavailable. Check broker status and retry.";
+  return Response.json({ok:false,code,error},{status:503,headers:{"Cache-Control":"no-store"}});
+ }
 }
 export const config:Config={path:"/api/vertex-signal"};
