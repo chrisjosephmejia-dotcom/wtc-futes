@@ -98,3 +98,11 @@ test("ambiguous SPY calls remain visible and require reconciliation",()=>{
  assert.ok(defense.includes("Two open call entries"));
  assert.ok(defense.includes('mode="RECONCILE"'));
 });
+
+test("missing live option quotes never masquerade as historical entry credit",()=>{
+ assert.match(defense,/OTM · no intrinsic/);
+ assert.match(defense,/Extrinsic · current/);
+ assert.match(defense,/Entry credit "\+formatted\(leg\.entryPrice\)\+" · not current/);
+ assert.match(defense,/hasOptionMark=valuationFresh\|\|valuationYahoo/);
+ assert.match(defense,/valuationFresh\?formatted\(valuation\.extrinsicMid\)/);
+});
