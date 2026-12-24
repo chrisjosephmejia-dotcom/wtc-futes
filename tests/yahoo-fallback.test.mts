@@ -90,7 +90,7 @@ test("indicative quote never becomes fresh or an assignment warning",async()=>{
   const r=await yahooCallValue("SPY",symbol,660,"2027-01-08",
    {price:680,at:new Date().toISOString()});
   assert.equal(r.status,"DELAYED");
-  assert.equal(r.extrinsicMid,3.3);
+  assert.ok(Math.abs((r.extrinsicMid??0)-3.3)<1e-6);
   assert.equal(r.optionAsk,23.5);
   assert.equal(r.quoteAgeUnknown,true);
   assert.equal(r.assignmentSignal,"UNKNOWN");
