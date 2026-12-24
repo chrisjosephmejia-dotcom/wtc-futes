@@ -65,11 +65,26 @@ const feeds={SPY:{},QQQ:{}};
 const el=(tag,klass,text)=>{const x=document.createElement(tag);if(klass)x.className=klass;if(text!==undefined)x.textContent=String(text);return x};
 const money=n=>typeof n==="number"&&Number.isFinite(n)?(n<0?"−":"")+"$"+Math.abs(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}):"—";
 function chicagoSession(){
- const x=new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",weekday:"short",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(new Date());
+ const x=new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",
+   weekday:"short",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",
+   hour12:false}).formatToParts(new Date());
  const part=t=>x.find(i=>i.type===t)?.value||"";
+ const day=part("year")+"-"+part("month")+"-"+part("day");
+ const holiday=new Set([
+  "2026-01-01","2026-01-19","2026-02-16","2026-04-03","2026-05-25",
+  "2026-06-19","2026-07-03","2026-09-07","2026-11-26","2026-12-25",
+  "2027-01-01","2027-01-18","2027-02-15","2027-03-26","2027-05-31",
+  "2027-06-18","2027-07-05","2027-09-06","2027-11-25","2027-12-24",
+  "2028-01-17","2028-02-21","2028-04-14","2028-05-29","2028-06-19",
+  "2028-07-04","2028-09-04","2028-11-23","2028-12-25"
+ ]);
+ const early=new Set(["2026-11-27","2026-12-24","2027-11-26",
+   "2028-07-03","2028-11-24"]);
  const minute=Number(part("hour"))*60+Number(part("minute"));
- return !["Sat","Sun"].includes(part("weekday")) && minute>=510 && minute<900;
+ return !["Sat","Sun"].includes(part("weekday"))&&!holiday.has(day)&&
+    minute>=510&&minute<(early.has(day)?720:900);
 }
+
 function getPrice(t){
  const candidates=Object.values(feeds[t]).filter(x=>x&&Number.isFinite(x.price)&&x.price>0&&Number.isFinite(x.time)).sort((a,b)=>b.time-a.time);
  const data=candidates[0]||null,age=data?Date.now()-data.time:NaN;
@@ -135,12 +150,18 @@ function render(){
  const m=el("div","wd-metrics");metric(m,"Calls",opened.length?opened.map(x=>x.contracts).join("+"):"0");
  metric(m,"Strike",leg?"$"+Number(leg.strike).toFixed(2):"—");
  metric(m,selected+" price",p.data?"$"+p.data.price.toFixed(2):"—");
+ if(p.data?.source==="yahoo")
+   m.append(el("p","wd-compact","Yahoo backup · reference price. Option quotes delayed ≥15m."));
  panel.append(m);
  // Decision support uses only recorded positions, underlying price, and conditional thresholds.
  // Never equate the short stock-price distance with an executable option mark.
  const valuation=sheet.fundamentals?.[selected]||null;
  const valTime=Date.parse(String(valuation?.quoteAt||""));
  const valSpot=Number(valuation?.underlying);
+ const valuationYahoo=valuation?.source==="yahoo"&&valuation?.status==="DELAYED"&&
+   Number.isFinite(Number(valuation.optionAsk))&&Number.isFinite(Number(valuation.optionMid))&&
+   Number.isFinite(Number(valuation.underlying))&&p.data&&
+   Math.abs(Number(valuation.underlying)-p.data.price)/p.data.price<0.005;
  const valuationFresh=valuation?.status==="FRESH"&&Number.isFinite(valTime)&&
    Date.now()-valTime>=-30000&&Date.now()-valTime<=300000&&
    p.valid&&Number.isFinite(valSpot)&&Math.abs(valSpot-p.data.price)/p.data.price<0.005;
@@ -193,11 +214,16 @@ function render(){
        box.append(el("div","wd-value-price",val));
        values.append(box);
      };
-     const intrinsic=valuationFresh?valuation.intrinsic:(p.valid?Math.max(0,p.data.price-Number(leg.strike)):null);
+     const intrinsic=valuationFresh?valuation.intrinsic:
+       (p.data?Math.max(0,p.data.price-Number(leg.strike)):null);
      const formatted=n=>Number.isFinite(n)?"$"+Number(n).toFixed(2):"—";
-     item("Intrinsic",formatted(intrinsic));
-     item("Extrinsic · mid",valuationFresh?formatted(valuation.extrinsicMid):"—");
-     item("Buyback ask",valuationFresh?formatted(valuation.optionAsk):"—");
+     item("Intrinsic"+(!p.valid?" · ref":""),formatted(intrinsic));
+     item(valuationYahoo?"Extrinsic · est":"Extrinsic · mid",
+       valuationFresh?formatted(valuation.extrinsicMid):
+       valuationYahoo?"≈"+formatted(valuation.extrinsicMid):"—");
+     item(valuationYahoo?"Ask · delayed":"Buyback ask",
+       valuationFresh?formatted(valuation.optionAsk):
+       valuationYahoo?"≈"+formatted(valuation.optionAsk):"—");
      advice.append(values);
      // Compact, issuer-unverified ex-div line; full detail stays collapsed.
      const exDiv=window.WTCExDividend?.summarize({
@@ -213,6 +239,10 @@ function render(){
        strip.append(el("span","wd-exdiv-key",exDiv.label),el("strong","wd-exdiv-date",exDiv.value));
        if(exDiv.hint)strip.append(el("span","wd-exdiv-status",exDiv.hint));
        advice.append(strip);
+     }
+     if(valuationYahoo){
+       advice.append(el("p","wd-warn",
+         "Yahoo options ≥15m delayed · quote time unknown · indicative only. Verify before rolling."));
      }
      if(valuationFresh){
        const fund=valuation.assignmentSignal;
@@ -250,7 +280,8 @@ function render(){
          }
          advice.append(context);
        }
-       advice.append(el("p","wd-compact","Extrinsic unavailable — option quote missing, stale or mismatched."));
+       if(!valuationYahoo)advice.append(el("p","wd-compact",
+         "Extrinsic unavailable — delayed option quote missing or unverified."));
      }
    }
    if(suggested.targets&&leg){
@@ -277,7 +308,8 @@ function render(){
    panel.append(advice);
  }
  const text=["Sheet "+new Date(sheet.readAt).toLocaleTimeString()];
- if(p.data)text.push("Quote "+new Date(p.data.time).toLocaleTimeString()+(p.valid?"":" (stale)"));
+ if(p.data)text.push((p.data.source==="yahoo"?"Yahoo":"Quote")+" "+
+   new Date(p.data.time).toLocaleTimeString()+(p.valid?"":" (reference only)"));
  if(leg)text.push("Exp "+leg.expiration);
  panel.append(el("p","wd-small",text.join(" · ")));
  if(opened.length&&!p.valid)panel.append(el("p","wd-warn","Quote stale — refresh before trading."));
@@ -298,7 +330,8 @@ window.addEventListener("wtc:market",e=>{
  if(x.reset){feeds[t]={};render();return;}
  const k=x.kind==="vertex"?"vertex":"quote",ts=Date.parse(String(x.timestamp||""));
  if(!x.error&&Number.isFinite(Number(x.price))&&Number(x.price)>0){
-  feeds[t][k]={price:Number(x.price),time:ts,source:k==="vertex"?"1-minute candle":"Tastytrade equity quote"};
+  feeds[t][k]={price:Number(x.price),time:ts,
+    source:x.source==="yahoo"?"yahoo":k==="vertex"?"1-minute candle":"tastytrade"};
  }else delete feeds[t][k];
  if(t===selected)render();
 });

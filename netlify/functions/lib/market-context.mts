@@ -1,4 +1,4 @@
-import { nyseSessionEquivalentsUntil } from "./nyse-sessions.mjs";
+import { nyseSessionEquivalentsUntil,nyseCashSessionMinutes } from "./nyse-sessions.mjs";
 
 type RiskEvent={date:string;name:string;impact:"high"|"medium";description:string;source:string};
 type PolyMarket={question:string;probability:number;direction:"bullish"|"bearish";volume:number};
@@ -17,6 +17,15 @@ function targetFriday(from:string){
  // Starting Wednesday, roll the model horizon to the following Friday.
  return (wd===3||wd===4)?nextFriday(thisUpcoming):thisUpcoming;
 }
+function holidayAdjustedFriday(date:string){
+ const d=dateUTC(date);
+ for(let i=0;i<5;i++){
+  const value=isoDate(d);
+  if(nyseCashSessionMinutes(value)>0)return value;
+  d.setUTCDate(d.getUTCDate()-1);
+ }
+ return date;
+}
 function calendarDays(from:string,to:string){return Math.max(0,Math.round((dateUTC(to).getTime()-dateUTC(from).getTime())/DAY))}
 function thirdFriday(year:number,month:number){const d=new Date(Date.UTC(year,month-1,1,12));let first=(5-d.getUTCDay()+7)%7;d.setUTCDate(1+first+14);return isoDate(d)}
 function parseIcsDate(v:string){const m=v.match(/(\d{4})(\d{2})(\d{2})/);return m?`${m[1]}-${m[2]}-${m[3]}`:null}
@@ -29,7 +38,7 @@ async function tastyToken(){
  const b:any=await readJson(r);if(!r.ok||!b?.access_token)throw new Error("Tastytrade OAuth failed");return b.access_token as string;
 }
 async function listedExpirySelection(ticker:string,today:string,requested:string|null){
- const target=targetFriday(today);
+ const target=holidayAdjustedFriday(targetFriday(today));
  try{
   const token=await tastyToken();
   const r=await fetch(`${BASE}/option-chains/${encodeURIComponent(ticker)}/nested`,{headers:{Authorization:`Bearer ${token}`,"User-Agent":UA,Accept:"application/json"},signal:AbortSignal.timeout(5000)});
@@ -43,14 +52,14 @@ async function listedExpirySelection(ticker:string,today:string,requested:string
   }
   const availableExpiries=[...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date));
   if(!availableExpiries.length)throw new Error("No current expirations in Tastytrade option chain");
-  const chosen=requested?availableExpiries.find(x=>x.date===requested):availableExpiries.find(x=>x.date>=target&&dateUTC(x.date).getUTCDay()===5);
+  const chosen=requested?availableExpiries.find(x=>x.date===requested):availableExpiries.find(x=>x.date>=target);
   if(!chosen)throw new Error(requested?"Selected date is not a listed expiration for "+ticker:"No listed Friday expiry found");
   const rolled=dateUTC(today).getUTCDay()===3||dateUTC(today).getUTCDay()===4;
   return {expiry:{date:chosen.date,label:requested?"User-selected expiration":rolled?"Following Friday · Wednesday rollover":"Listed Friday expiry",source:"tastytrade option chain",expirationType:chosen.type||null,selected:!!requested},availableExpiries};
  }catch(e:any){
   if(requested)throw new Error(e?.message||"Cannot validate custom expiration");
   const rolled=dateUTC(today).getUTCDay()===3||dateUTC(today).getUTCDay()===4;
-  return {expiry:{date:target,label:rolled?"Following Friday · Wednesday rollover":"Upcoming Friday",source:"calendar fallback",expirationType:null,selected:false},availableExpiries:[]};
+  return {expiry:{date:target,label:"Estimated expiry · verify broker"+(rolled?" · following week":""),source:"unverified calendar estimate",expirationType:null,selected:false},availableExpiries:[]};
  }
 }
 async function blsEvents(today:string,horizon:string):Promise<RiskEvent[]>{

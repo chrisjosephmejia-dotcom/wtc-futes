@@ -1,3 +1,4 @@
+import { yahooEquityQuote } from "./lib/yahoo-fallback.mjs";
 import type { Context, Config } from "@netlify/functions";
 
 const BASE = "https://api.tastyworks.com";
@@ -67,6 +68,14 @@ export default async (req: Request, _context: Context) => {
     const quote = quoteBody?.data?.items?.[0] || null;
 
     if (!quoteRes.ok || !quote) {
+      // API rejection/timeout/empty response: invoke the same Yahoo contingency.
+      if(ticker==="SPY"||ticker==="QQQ"){
+        try{
+          const backup=await yahooEquityQuote(ticker);
+          return Response.json({...backup,fallbackReason:"Tastytrade quote unavailable"},
+            {headers:{"Cache-Control":"no-store"}});
+        }catch{}
+      }
       return Response.json({
         ok: false,
         ticker,
@@ -114,6 +123,18 @@ export default async (req: Request, _context: Context) => {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error: any) {
+    // Failing broker authorization must not interrupt SPY/QQQ price monitoring.
+    // Yahoo prices are explicitly labeled as a fallback/reference feed.
+    const requested=(new URL(req.url).searchParams.get("ticker")||"SPY").trim().toUpperCase();
+    if(requested==="SPY"||requested==="QQQ"){
+      try{
+        const quote=await yahooEquityQuote(requested);
+        return Response.json({...quote,
+          fallbackReason:error instanceof TastyAuthorizationError?
+            "Tastytrade needs reconnect":"Tastytrade quote temporarily unavailable"},
+          {headers:{"Cache-Control":"no-store"}});
+      }catch{}
+    }
     const auth=error instanceof TastyAuthorizationError;
     return Response.json({
       ok: false,

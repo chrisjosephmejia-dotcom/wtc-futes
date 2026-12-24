@@ -1,3 +1,4 @@
+import { yahooEquityBars } from "./yahoo-fallback.mjs";
 import WebSocket from "ws";
 
 export type Bar={t:number;o:number;h:number;l:number;c:number;v:number};
@@ -61,7 +62,20 @@ async function history(url:string,token:string,symbol:string,period:number,unit:
 function bars(c:Candle[]):Bar[]{return c.filter(x=>x.open!==null&&x.high!==null&&x.low!==null&&x.close!==null).map(x=>({t:Math.floor(x.time/1000),o:x.open!,h:x.high!,l:x.low!,c:x.close!,v:x.volume||0})).sort((a,b)=>a.t-b.t)}
 
 export async function getEquityBars(symbol:string){
-  const at=await accessToken(); const [eq,qt]=await Promise.all([equity(at,symbol),quoteToken(at)]); const ss=eq["streamer-symbol"]; const now=Date.now();
-  const [mins,days]=await Promise.all([history(qt["dxlink-url"],qt.token,ss,1,"m",now-8*24*3600e3,500),history(qt["dxlink-url"],qt.token,ss,1,"d",now-420*24*3600e3,220)]);
-  return {symbol,streamerSymbol:ss,minuteBars:bars(mins),dailyBars:bars(days),source:"tastytrade DXLink"};
+  if(!["SPY","QQQ"].includes(symbol))throw new Error("unsupported_equity_symbol");
+  try{
+    const at=await accessToken();
+    const [eq,qt]=await Promise.all([equity(at,symbol),quoteToken(at)]);
+    const ss=eq["streamer-symbol"],now=Date.now();
+    const [mins,days]=await Promise.all([
+      history(qt["dxlink-url"],qt.token,ss,1,"m",now-8*24*3600e3,500),
+      history(qt["dxlink-url"],qt.token,ss,1,"d",now-420*24*3600e3,220)
+    ]);
+    const minuteBars=bars(mins),dailyBars=bars(days);
+    if(minuteBars.length<20||dailyBars.length<220)throw new Error("insufficient_tasty_history");
+    return {symbol,streamerSymbol:ss,minuteBars,dailyBars,source:"tastytrade DXLink",fallback:false};
+  }catch{
+    // Never bypass fresh-market-data checks in the Vertex decision engine.
+    return await yahooEquityBars(symbol);
+  }
 }
