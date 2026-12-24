@@ -1,7 +1,7 @@
 {
-  "asOf": "2026-12-22",
+  "asOf": "2026-12-23",
   "centurion": {
-    "asOf": "2026-12-22",
+    "asOf": "2026-12-23",
     "caution": "The manual's Sept-01 81.5% checkpoint is inconsistent with independently verified Sept-02 and Oct-16 checks; rules remain frozen and site uses independently corroborated checkpoints.",
     "checkpointTrace": [
       {
@@ -205,36 +205,36 @@
     "emergencyExitTriggeredLatest": false,
     "factorMeasurements": {
       "breadth": {
-        "ema100": 0.220886,
+        "ema100": 0.220898,
         "pass": true,
-        "ratio": 0.222478
+        "ratio": 0.221459
       },
       "credit": {
-        "changePct": 0.655,
+        "changePct": 0.636,
         "pass": true,
-        "ratio": 0.739604,
-        "ratio20SessionsAgo": 0.734789
+        "ratio": 0.73959,
+        "ratio20SessionsAgo": 0.734914
       },
       "trend": {
-        "adjustedQQQ": 669.19,
-        "ema150": 681.75,
+        "adjustedQQQ": 677.26,
+        "ema150": 681.69,
         "pass": false
       },
       "utilities": {
-        "ema50": 0.058324,
+        "ema50": 0.058352,
         "pass": false,
-        "ratio": 0.059133
+        "ratio": 0.059025
       },
       "volatility": {
         "pass": true,
-        "vix": 17.35,
-        "vix3m": 20.13
+        "vix": 15.68,
+        "vix3m": 19.16
       }
     },
     "factors": {
       "breadth": true,
       "credit": true,
-      "date": "2026-12-22",
+      "date": "2026-12-23",
       "trend": false,
       "utilities": false,
       "volatility": true
@@ -303,7 +303,7 @@
     "manualScoreDifferenceSep1": 0.185,
     "manualSep1ParityPassed": false,
     "modeChangedLatestSession": false,
-    "observedSessions": 1603,
+    "observedSessions": 1604,
     "provisionalRegime": "OFF",
     "provisionalTarget": "TREASURY_BILL_ETF",
     "rawScore": 0.5,
@@ -328,16 +328,16 @@
       "smoothedScore": 0.999979
     },
     "skippedSessions": 0,
-    "smoothedScore": 0.423842,
+    "smoothedScore": 0.449228,
     "status": "candidate_complete"
   },
-  "dataDelayed": true,
-  "evaluatedSession": "2026-12-22",
+  "dataDelayed": false,
+  "evaluatedSession": "2026-12-23",
   "hybrid": {
-    "asOf": "2026-12-22",
+    "asOf": "2026-12-23",
     "closeCrosscheck20261016": true,
-    "ema270": 664.0175,
-    "ema80": 681.797,
+    "ema270": 664.1153,
+    "ema80": 681.685,
     "emaRegime": "BULLISH",
     "kingAnchorMatched": true,
     "kingAnchorYahooClose": 723.03,
@@ -377,61 +377,67 @@
       }
     ],
     "provisionalTarget": "TQQQ",
-    "qqqClose": 669.19,
+    "qqqClose": 677.26,
     "status": "candidate_complete"
   },
   "lastCompletedSession": "2026-12-23",
   "note": "Research diagnostic only; candidate values are not verified published recommendations.",
-  "observationCount": 1753,
+  "observationCount": 1754,
   "readyForLiveSignals": false,
   "sourceErrors": [],
   "sources": {
     "HYG": {
-      "count": 1753,
-      "end": "2026-12-22",
+      "count": 1754,
+      "end": "2026-12-23",
       "excludedOpenSession": 0,
-      "invalid": 1,
+      "invalid": 0,
       "last120Missing": 0,
+      "recoveryMethod": "verified_single_day_two_hosts",
       "start": "2020-01-02"
     },
     "LQD": {
-      "count": 1753,
-      "end": "2026-12-22",
+      "count": 1754,
+      "end": "2026-12-23",
       "excludedOpenSession": 0,
-      "invalid": 1,
+      "invalid": 0,
       "last120Missing": 0,
+      "recoveryMethod": "verified_single_day_two_hosts",
       "start": "2020-01-02"
     },
     "QQEW": {
-      "count": 1753,
-      "end": "2026-12-22",
+      "count": 1754,
+      "end": "2026-12-23",
       "excludedOpenSession": 0,
-      "invalid": 1,
+      "invalid": 0,
       "last120Missing": 0,
+      "recoveryMethod": "verified_single_day_two_hosts",
       "start": "2020-01-02"
     },
     "QQQ": {
-      "count": 1753,
-      "end": "2026-12-22",
+      "count": 1754,
+      "end": "2026-12-23",
       "excludedOpenSession": 0,
-      "invalid": 1,
+      "invalid": 0,
       "last120Missing": 0,
+      "recoveryMethod": "verified_single_day_two_hosts",
       "start": "2020-01-02"
     },
     "SPY": {
-      "count": 1753,
-      "end": "2026-12-22",
+      "count": 1754,
+      "end": "2026-12-23",
       "excludedOpenSession": 0,
-      "invalid": 1,
+      "invalid": 0,
       "last120Missing": 0,
+      "recoveryMethod": "verified_single_day_two_hosts",
       "start": "2020-01-02"
     },
     "XLU": {
-      "count": 1753,
-      "end": "2026-12-22",
+      "count": 1754,
+      "end": "2026-12-23",
       "excludedOpenSession": 0,
-      "invalid": 1,
+      "invalid": 0,
       "last120Missing": 0,
+      "recoveryMethod": "verified_single_day_two_hosts",
       "start": "2020-01-02"
     },
     "^VIX": {
@@ -440,6 +446,7 @@
       "excludedOpenSession": 0,
       "invalid": 63,
       "last120Missing": 0,
+      "recoveryMethod": "long_chart",
       "start": "2020-01-02"
     },
     "^VIX3M": {
@@ -448,6 +455,7 @@
       "excludedOpenSession": 0,
       "invalid": 0,
       "last120Missing": 0,
+      "recoveryMethod": "long_chart",
       "start": "2020-01-02"
     }
   },

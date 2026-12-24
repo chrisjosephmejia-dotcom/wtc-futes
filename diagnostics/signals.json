@@ -1,120 +1,104 @@
 {
-  "asOf": "2026-12-22",
+  "asOf": "2026-12-23",
   "centurion": {
-    "asOf": "2026-12-22",
-    "lastVerified": {
-      "action": "NO REGIME CHANGE",
-      "asOf": "2026-12-23",
-      "emergencyExitTriggered": false,
-      "execution": "Completed closing session determines next regular-session target",
-      "factorMeasurements": {
-        "breadth": {
-          "ema100": 0.220866,
-          "pass": true,
-          "ratio": 0.221459
-        },
-        "credit": {
-          "changePct": 0.653,
-          "pass": true,
-          "ratio": 0.73959,
-          "ratio20SessionsAgo": 0.734789
-        },
-        "trend": {
-          "adjustedQQQ": 677.26,
-          "ema150": 681.86,
-          "pass": false
-        },
-        "utilities": {
-          "ema50": 0.05832,
-          "pass": false,
-          "ratio": 0.059025
-        },
-        "volatility": {
-          "pass": true,
-          "vix": 15.68,
-          "vix3m": 19.16
-        }
+    "action": "NO REGIME CHANGE",
+    "asOf": "2026-12-23",
+    "emergencyExitTriggered": false,
+    "execution": "Completed closing session determines next regular-session target",
+    "factorMeasurements": {
+      "breadth": {
+        "ema100": 0.220898,
+        "pass": true,
+        "ratio": 0.221459
       },
-      "factors": {
-        "breadth": true,
-        "credit": true,
-        "date": "2026-12-23",
-        "trend": false,
-        "utilities": false,
-        "volatility": true
+      "credit": {
+        "changePct": 0.636,
+        "pass": true,
+        "ratio": 0.73959,
+        "ratio20SessionsAgo": 0.734914
       },
-      "historicalValidation": {
-        "aprilRiskOnEntry": true,
-        "note": "Prior Sept-01 recorded 81.5% is inconsistent with the independently checked Sept-02 near-100% score. Frozen strategy rules unchanged.",
-        "oct16ScoresAndFactors": true,
-        "sep2Near100": true
+      "trend": {
+        "adjustedQQQ": 677.26,
+        "ema150": 681.69,
+        "pass": false
       },
-      "lastRiskOffSignalDate": "2026-10-26",
-      "lastRiskOnSignalDate": "2026-04-16",
-      "modeChangedLatestSession": false,
-      "rawScore": 0.5,
-      "regime": "RISK-OFF",
-      "smoothedScore": 0.423842,
-      "target": "TREASURY_BILL_ETF",
-      "verified": true
+      "utilities": {
+        "ema50": 0.058352,
+        "pass": false,
+        "ratio": 0.059025
+      },
+      "volatility": {
+        "pass": true,
+        "vix": 15.68,
+        "vix3m": 19.16
+      }
     },
-    "reason": "Historical factor data or independent checkpoint validation incomplete",
-    "verified": false
+    "factors": {
+      "breadth": true,
+      "credit": true,
+      "date": "2026-12-23",
+      "trend": false,
+      "utilities": false,
+      "volatility": true
+    },
+    "historicalValidation": {
+      "aprilRiskOnEntry": true,
+      "note": "Prior Sept-01 recorded 81.5% is inconsistent with the independently checked Sept-02 near-100% score. Frozen strategy rules unchanged.",
+      "oct16ScoresAndFactors": true,
+      "sep2Near100": true
+    },
+    "lastRiskOffSignalDate": "2026-10-26",
+    "lastRiskOnSignalDate": "2026-04-16",
+    "modeChangedLatestSession": false,
+    "rawScore": 0.5,
+    "regime": "RISK-OFF",
+    "smoothedScore": 0.449228,
+    "target": "TREASURY_BILL_ETF",
+    "verified": true
   },
   "dataCoverage": {
-    "end": "2026-12-22",
-    "sessions": 1753,
+    "end": "2026-12-23",
+    "sessions": 1754,
     "start": "2020-01-02"
   },
-  "dataDelayed": true,
+  "dataDelayed": false,
   "diagnostics": {
-    "checkedAt": "2026-12-24T02:15:24.022Z",
-    "delayedSymbols": [
-      "QQQ",
-      "HYG",
-      "LQD",
-      "QQEW",
-      "XLU",
-      "SPY"
-    ],
-    "evaluatedSession": "2026-12-22",
+    "checkedAt": "2026-12-24T02:21:58.927Z",
+    "delayedSymbols": [],
+    "evaluatedSession": "2026-12-23",
     "expectedSession": "2026-12-23",
     "liveTastytradeRequired": false,
     "source": "Yahoo end-of-day daily histories"
   },
   "expectedSession": "2026-12-23",
   "hybrid": {
-    "lastVerified": {
-      "asOf": "2026-12-22",
-      "ema270": 664.0175,
-      "ema80": 681.797,
-      "emaRegime": "BULLISH",
-      "execution": "Next regular session after confirmed close",
-      "kingLastCompletedWeek": "2026-12-18",
-      "kingRegime": "BULLISH",
-      "kingSwitches": [
-        {
-          "close": 709.7999877929688,
-          "date": "2026-10-16",
-          "mode": "BEARISH"
-        },
-        {
-          "close": 650.989990234375,
-          "date": "2026-11-27",
-          "mode": "BULLISH"
-        }
-      ],
-      "qqqClose": 669.19,
-      "target": "TQQQ",
-      "verified": true
-    },
-    "reason": "Latest completed session missing",
-    "verified": false
+    "asOf": "2026-12-23",
+    "ema270": 664.1153,
+    "ema80": 681.685,
+    "emaRegime": "BULLISH",
+    "execution": "Next regular session after confirmed close",
+    "kingLastCompletedWeek": "2026-12-18",
+    "kingRegime": "BULLISH",
+    "kingSwitches": [
+      {
+        "close": 709.7999877929688,
+        "date": "2026-10-16",
+        "mode": "BEARISH"
+      },
+      {
+        "close": 650.989990234375,
+        "date": "2026-11-27",
+        "mode": "BULLISH"
+      }
+    ],
+    "qqqClose": 677.26,
+    "target": "TQQQ",
+    "verified": true
   },
   "primaryDataSource": "Yahoo Finance historical daily closes",
   "readOnly": true,
   "secondaryCrosscheck": "2026-08-07 King anchor and 2026-10-16 Robinhood regular-session quote",
-  "status": "market_data_delayed",
-  "verified": false,
+  "status": "both_systems_active",
+  "verified": true,
   "warning": "Research-only public signals, not trade execution. Provider data corrections may revise historical values."
 }
