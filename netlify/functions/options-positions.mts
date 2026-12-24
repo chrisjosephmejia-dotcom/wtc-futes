@@ -4,6 +4,7 @@ import { extractOpenCalls } from "./lib/options-ledger.mjs";
 import { buildCampaigns } from "./lib/options-campaigns.mjs";
 import { exactQuote,occCallSymbol,valueCall } from "./lib/option-fundamentals.mjs";
 import { SheetsReadError, sheetsBatchGetWithRetry } from "./lib/sheets-retry.mjs";
+import { yahooEquityQuote, yahooCallValue } from "./lib/yahoo-fallback.mjs";
 
 const SHEET_SCOPE="https://www.googleapis.com/auth/spreadsheets.readonly";
 const COOKIE="__Host-wtc-positions";
@@ -105,7 +106,8 @@ async function readFundamentals(positions:{SPY:any;QQQ:any},today:string){
   };
   return {SPY:status("SPY"),QQQ:status("QQQ")};
  };
- if(!records.length)return unavailable("No single open call to value.");
+ const result:any=unavailable("No current exact-contract option quote.");
+ if(!records.length)return result;
  try{
   const token=await tastyAccessToken();
   const quotesURL=new URL(TASTY_BASE+"/market-data/by-type");
@@ -117,24 +119,45 @@ async function readFundamentals(positions:{SPY:any;QQQ:any},today:string){
    tastyGET(quotesURL.pathname+quotesURL.search,token),
    tastyGET(metricsURL.pathname+metricsURL.search,token)
   ]);
-  if(quotesResult.status!=="fulfilled")return unavailable("Tastytrade option quotes unavailable.");
-  const items=quotesResult.value?.data?.items||[];
-  const metricItems=metricsResult.status==="fulfilled"?metricsResult.value?.data?.items||[]:[];
-  const now=Date.now();
-  const result:any=unavailable("No matched quote for open contract.");
-  for(const x of records){
-   const equity=exactQuote(items,x.ticker,"Equity");
-   const option=exactQuote(items,x.symbol,"Equity Option");
-   const metric=metricItems.find((m:any)=>m?.symbol===x.ticker)||null;
-   result[x.ticker]=valueCall({
-    ticker:x.ticker,call:{strike:x.p.strike,expiration:x.p.expiration,contracts:x.p.contracts},
-    equityQuote:equity,optionQuote:option,metric,today,now
-   });
+  if(quotesResult.status==="fulfilled"){
+   const items=quotesResult.value?.data?.items||[];
+   const metricItems=metricsResult.status==="fulfilled"?metricsResult.value?.data?.items||[]:[];
+   const now=Date.now();
+   for(const x of records){
+    const equity=exactQuote(items,x.ticker,"Equity");
+    const option=exactQuote(items,x.symbol,"Equity Option");
+    const metric=metricItems.find((m:any)=>m?.symbol===x.ticker)||null;
+    result[x.ticker]=valueCall({
+     ticker:x.ticker,call:{strike:x.p.strike,expiration:x.p.expiration,contracts:x.p.contracts},
+     equityQuote:equity,optionQuote:option,metric,today,now
+    });
+   }
   }
-  return result;
  }catch{
-  return unavailable("Tastytrade fundamentals unavailable. Refresh later.");
+  // The ledger is independent of broker OAuth. Continue with Yahoo.
  }
+ const missing=records.filter(x=>result[x.ticker]?.status!=="FRESH");
+ await Promise.all(missing.map(async x=>{
+  try{
+   const eq=await yahooEquityQuote(x.ticker);
+   const value=await yahooCallValue(x.ticker,x.symbol,x.p.strike,x.p.expiration,
+     {price:eq.mark,at:eq.updatedAt});
+   result[x.ticker]=value.status==="DELAYED"?{
+     ...value,ticker:x.ticker,strike:x.p.strike,expiration:x.p.expiration,
+     optionQuoteConfirmed:false
+   }:{
+     status:"UNAVAILABLE",source:"yahoo",reason:value.warning,
+     ticker:x.ticker,strike:x.p.strike,expiration:x.p.expiration,
+     underlying:eq.mark,underlyingAt:eq.updatedAt,optionQuoteConfirmed:false
+   };
+  }catch{
+   result[x.ticker]={status:"UNAVAILABLE",source:"yahoo",
+    reason:"Yahoo option chain unavailable; no time value or executable buyback quote.",
+    ticker:x.ticker,strike:x.p.strike,expiration:x.p.expiration,
+    optionQuoteConfirmed:false};
+  }
+ }));
+ return result;
 }
 
 function centralDate(){
