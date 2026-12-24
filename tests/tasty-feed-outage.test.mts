@@ -25,7 +25,8 @@ test("failed Vertex cannot leave listed expirations loading forever or calendar 
 });
 test("frontend distinguishes OAuth rejection from provider outage",()=>{
  assert.match(html,/Tastytrade reconnect needed/);
- assert.match(html,/Tastytrade unavailable/);
+ assert.match(html,/Market data unavailable/);
+ assert.match(html,/Yahoo backup · advisory/);
  assert.match(html,/error\.code=data\.code/);
  assert.match(html,/Tastytrade API grant needs renewal/);
 });
