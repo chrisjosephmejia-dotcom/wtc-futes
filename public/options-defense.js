@@ -64,31 +64,12 @@ if(selected!=="QQQ")selected="SPY";
 const feeds={SPY:{},QQQ:{}};
 const el=(tag,klass,text)=>{const x=document.createElement(tag);if(klass)x.className=klass;if(text!==undefined)x.textContent=String(text);return x};
 const money=n=>typeof n==="number"&&Number.isFinite(n)?(n<0?"−":"")+"$"+Math.abs(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}):"—";
-function chicagoSession(){
- const x=new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",
-   weekday:"short",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",
-   hour12:false}).formatToParts(new Date());
- const part=t=>x.find(i=>i.type===t)?.value||"";
- const day=part("year")+"-"+part("month")+"-"+part("day");
- const holiday=new Set([
-  "2026-01-01","2026-01-19","2026-02-16","2026-04-03","2026-05-25",
-  "2026-06-19","2026-07-03","2026-09-07","2026-11-26","2026-12-25",
-  "2027-01-01","2027-01-18","2027-02-15","2027-03-26","2027-05-31",
-  "2027-06-18","2027-07-05","2027-09-06","2027-11-25","2027-12-24",
-  "2028-01-17","2028-02-21","2028-04-14","2028-05-29","2028-06-19",
-  "2028-07-04","2028-09-04","2028-11-23","2028-12-25"
- ]);
- const early=new Set(["2026-11-27","2026-12-24","2027-11-26",
-   "2028-07-03","2028-11-24"]);
- const minute=Number(part("hour"))*60+Number(part("minute"));
- return !["Sat","Sun"].includes(part("weekday"))&&!holiday.has(day)&&
-    minute>=510&&minute<(early.has(day)?720:900);
-}
-
 function getPrice(t){
  const candidates=Object.values(feeds[t]).filter(x=>x&&Number.isFinite(x.price)&&x.price>0&&Number.isFinite(x.time)).sort((a,b)=>b.time-a.time);
- const data=candidates[0]||null,age=data?Date.now()-data.time:NaN;
- return {data,valid:chicagoSession()&&age>=-30000&&age<=300000};
+ const data=candidates[0]||null;
+ const qualified=window.WTCOptionsReference?.classifyPrice(data,Date.now())||{};
+ return {data,valid:qualified.live===true,reference:qualified.reference===true,
+   asOf:qualified.asOf||null};
 }
 function line(box,label,val){const x=el("div","wd-line");x.append(el("span","",label),el("strong","",val));box.append(x)}
 function metric(box,label,val){const x=el("div","wd-metric");x.append(el("label","",label),el("strong","",val));box.append(x)}
@@ -124,7 +105,11 @@ function render(){
  const opened=rec.openCalls||[],active=history.activeCampaigns||[],p=getPrice(selected);
  const leg=opened[0],campaign=leg?active.find(c=>c.sourceRows.includes(leg.sourceRow)):null;
  const age=Date.now()-Date.parse(sheet.readAt);
- const sheetOld=Boolean(sheet.syncError)||!Number.isFinite(age)||age<0||age>300000;
+ // A close-reference panel may remain visible after hours. The historical
+ // snapshot is explicitly labeled; new trades still need a fresh Sheets sync.
+ const sheetOld=Boolean(sheet.syncError)||!Number.isFinite(age)||age<0||
+   age>(p.reference?4*86400000:300000);
+ const usingReference=p.reference&&!p.valid;
  const needsCheck=rec.safetyState==="RECONCILE"||Boolean(history.warnings?.length)||opened.length>1||
   (opened.length===1&&active.length!==1);
  let mode,reason;
@@ -136,7 +121,7 @@ function render(){
   mode="UNCOVERED";reason="No open call logged; verify broker.";
  }else if(campaign&&campaign.rollCount>0){
   mode="DEFENSE";reason="Active roll campaign.";
- }else if(!p.valid){
+ }else if(!p.valid&&!p.reference){
   mode="DATA CHECK";reason="Market quote stale — refresh.";
  }else if(p.data.price>=leg.strike){
   mode="DEFENSE";reason="Strike challenged.";
@@ -145,11 +130,14 @@ function render(){
  }else{
   mode="NORMAL";reason="Open call OTM.";
  }
- badge.textContent=mode;badge.className="wd-badge "+(mode==="DEFENSE"?"defense":mode==="STRIKE WATCH"||mode==="RECONCILE"?"watch":mode==="NORMAL"?"normal":"");
- intro.textContent=reason;
+ badge.textContent=mode+(usingReference&&mode!=="DATA CHECK"&&mode!=="RECONCILE"?" · REF":"");
+ badge.className="wd-badge "+(mode==="DEFENSE"?"defense":mode==="STRIKE WATCH"||mode==="RECONCILE"?"watch":mode==="NORMAL"?"normal":"");
+ intro.textContent=usingReference&&mode!=="DATA CHECK"&&mode!=="RECONCILE"
+   ?"Yahoo "+p.asOf+" closing reference · defensive levels are for planning only."
+   :reason;
  const m=el("div","wd-metrics");metric(m,"Calls",opened.length?opened.map(x=>x.contracts).join("+"):"0");
  metric(m,"Strike",leg?"$"+Number(leg.strike).toFixed(2):"—");
- metric(m,selected+" price",p.data?"$"+p.data.price.toFixed(2):"—");
+ metric(m,selected+" price"+(usingReference?" · close ref":""),p.data?"$"+p.data.price.toFixed(2):"—");
  if(p.data?.source==="yahoo")
    m.append(el("p","wd-compact","Yahoo backup · reference price. Option quotes delayed ≥15m."));
  panel.append(m);
@@ -167,12 +155,14 @@ function render(){
    p.valid&&Number.isFinite(valSpot)&&Math.abs(valSpot-p.data.price)/p.data.price<0.005;
  const suggested=window.WTCOptionsAdvice?.evaluate({
    ticker:selected,state:mode,position:leg||null,campaign:campaign||null,
-   price:p.data?.price,priceValid:p.valid,todayChicago:sheet.todayChicago,
+   price:p.data?.price,priceValid:p.valid||usingReference,todayChicago:sheet.todayChicago,
    fundamentals:valuationFresh?valuation:null
  });
  if(suggested){
    const advice=el("div","wd-advice");
-   advice.append(el("div","wd-advice-title","NEXT MOVE"));
+   advice.append(el("div","wd-advice-title",usingReference?"NEXT MOVE · YAHOO CLOSE REF":"NEXT MOVE"));
+   if(usingReference)advice.append(el("p","wd-warn",
+     "As of "+p.asOf+" cash close · Level and price thresholds are estimates from the last completed session. Not a live roll/close recommendation. Verify current stock, option ask and brokerage before acting."));
    if(Number.isInteger(suggested.urgencyLevel)&&suggested.urgencyLevel>=1&&suggested.urgencyLevel<=3)
      advice.append(el("div","wd-urgency wd-urgency-level-"+suggested.urgencyLevel,"LEVEL "+suggested.urgencyLevel));
    advice.append(el("div","wd-advice-action",suggested.status));
@@ -312,7 +302,10 @@ function render(){
    new Date(p.data.time).toLocaleTimeString()+(p.valid?"":" (reference only)"));
  if(leg)text.push("Exp "+leg.expiration);
  panel.append(el("p","wd-small",text.join(" · ")));
- if(opened.length&&!p.valid)panel.append(el("p","wd-warn","Quote stale — refresh before trading."));
+ if(opened.length&&usingReference&&mode!=="DATA CHECK"&&mode!=="RECONCILE")
+   panel.append(el("p","wd-warn","Market closed · Yahoo close used for planning only. Refresh before trading."));
+ else if(opened.length&&!p.valid)
+   panel.append(el("p","wd-warn","Quote stale — refresh before trading."));
  if(history.warnings?.length)panel.append(el("p","wd-warn",history.warnings.slice(0,3).join(" ")));
  if(campaign)panel.append(showCampaign(campaign));
  else if(active.length)for(const x of active.slice(0,2))panel.append(showCampaign(x));
