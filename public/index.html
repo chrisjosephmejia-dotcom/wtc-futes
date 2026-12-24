@@ -56,6 +56,7 @@ function renderPoly(s){const p=s.polymarket||{};$('polyTilt').textContent=p.avai
 
 let generation=0,quoteController=null,vertexController=null;
 let quoteState='pending',vertexState='pending';
+let quoteSource='',vertexSource='';
 let quoteFailureCode='',vertexFailureCode='';
 const needsTastyReconnect=code=>code==='TASTY_RECONNECT_REQUIRED'||code==='TASTY_CONFIG_MISSING';
 const quoteFields=['mark','bid','ask'];
@@ -63,7 +64,7 @@ const vertexFields=['expiryDate','expiryMeta','fridayBias','downProb','upProb','
 function clearFields(fields){for(const id of fields){$(id).textContent='—'}}
 function resetDisplay(){
  clearFields([...quoteFields,...vertexFields]);
- $('stamp').textContent='Connecting to Tastytrade…';
+ $('stamp').textContent='Loading Tastytrade / Yahoo backup…';
  $('expiryHint').textContent='Checking Tastytrade expirations…';
  $('expirySelect').disabled=true;
  $('expiryCalendar').disabled=true;
@@ -77,15 +78,20 @@ function resetDisplay(){
 }
 function feedBadge(){
  const el=$('feedStatus');
- if(quoteState==='ok'&&vertexState==='ok'){el.innerHTML='<span class="pulse"></span>Snapshot ready';el.className='pill good'}
- else if(quoteState==='pending'||vertexState==='pending'){
-  el.textContent=quoteState==='ok'?'Quote loaded · analyzing…':vertexState==='ok'?'Vertex loaded · quote pending…':'Connecting…';
+ const backup=quoteSource==='yahoo'||vertexSource==='yahoo';
+ if(quoteState==='ok'&&vertexState==='ok'){
+  if(backup){el.textContent='Yahoo backup · advisory';el.className='pill';}
+  else{el.innerHTML='<span class="pulse"></span>Snapshot ready';el.className='pill good';}
+ }else if(quoteState==='pending'||vertexState==='pending'){
+  el.textContent=quoteState==='ok'?(backup?'Yahoo price · analyzing…':'Quote loaded · analyzing…'):
+    vertexState==='ok'?'Vertex loaded · quote pending…':'Connecting…';
   el.className='pill';
  }else if(quoteState==='ok'||vertexState==='ok'){
-  el.textContent=quoteState==='ok'?'Quote loaded · vertex issue':'Vertex loaded · quote issue';el.className='pill bad';
+  el.textContent=quoteState==='ok'?(backup?'Yahoo price · Vertex unavailable':'Quote loaded · vertex issue'):'Vertex loaded · quote issue';
+  el.className='pill bad';
  }else{
   el.textContent=needsTastyReconnect(quoteFailureCode)||needsTastyReconnect(vertexFailureCode)
-   ?'Tastytrade reconnect needed':'Tastytrade unavailable';
+   ?'Tastytrade reconnect needed':'Market data unavailable';
   el.className='pill bad';
  }
 }
@@ -109,7 +115,14 @@ async function getJson(path,ms,signal){
  }finally{clearTimeout(timeout);signal.removeEventListener('abort',onAbort)}
 }
 function renderQuote(q){
- $('ticker').textContent=q.ticker;$('mark').textContent='$'+fmt(q.mark??q.mid??q.last);$('bid').textContent='$'+fmt(q.bid);$('ask').textContent='$'+fmt(q.ask);$('stamp').textContent='Tastytrade quote • '+new Date(q.updatedAt||q.receivedAt||Date.now()).toLocaleTimeString()+' · snapshot (refresh manually)';
+ const backup=q.source==='yahoo';
+ $('ticker').textContent=q.ticker;
+ $('mark').textContent=(backup?'≈':'')+'$'+fmt(q.mark??q.mid??q.last);
+ $('bid').textContent=q.bid==null?'—':'$'+fmt(q.bid);
+ $('ask').textContent=q.ask==null?'—':'$'+fmt(q.ask);
+ $('stamp').textContent=(backup?'Yahoo price backup · not live bid/ask':'Tastytrade quote')+
+  ' • '+new Date(q.updatedAt||q.receivedAt||Date.now()).toLocaleTimeString()+
+  (backup?' · verify broker price':' · refresh manually');
 }
 function renderExpiryControls(s){
  availableDates=(s.availableExpiries||[]).map(x=>x.date);
@@ -135,8 +148,8 @@ async function loadQuote(id){
  try{
   const q=await getJson('/api/equity-quote?ticker='+encodeURIComponent(ticker),9000,quoteController.signal);
   if(id!==generation)return;
-  renderQuote(q);quoteState='ok';quoteFailureCode='';
-  window.dispatchEvent(new CustomEvent("wtc:market",{detail:{ticker:q.ticker,kind:"quote",price:q.mark??q.mid??q.last,timestamp:q.updatedAt??null}}));
+  renderQuote(q);quoteState='ok';quoteFailureCode='';quoteSource=q.source==='yahoo'?'yahoo':'tastytrade';
+  window.dispatchEvent(new CustomEvent("wtc:market",{detail:{ticker:q.ticker,kind:"quote",price:q.mark??q.mid??q.last,timestamp:q.updatedAt??null,source:quoteSource,delayed:quoteSource==="yahoo"}}));
  }catch(e){
   if(id!==generation)return;
   quoteState='error';quoteFailureCode=e?.code||'TASTY_FEED_UNAVAILABLE';clearFields(quoteFields);
@@ -152,11 +165,11 @@ async function loadVertex(id){
  try{
   const s=await getJson('/api/vertex-signal?ticker='+encodeURIComponent(ticker)+(selectedExpiry?'&expiry='+encodeURIComponent(selectedExpiry):''),19000,vertexController.signal);
   if(id!==generation)return;
-  renderVertex(s);vertexState='ok';vertexFailureCode='';
-  window.dispatchEvent(new CustomEvent("wtc:market",{detail:{ticker:s.ticker,kind:"vertex",price:s.intraday?.price,timestamp:s.intraday?.lastBarAt}}));
+  renderVertex(s);vertexState='ok';vertexFailureCode='';vertexSource=s.delayedFallback?'yahoo':'tastytrade';
+  window.dispatchEvent(new CustomEvent("wtc:market",{detail:{ticker:s.ticker,kind:"vertex",price:s.intraday?.price,timestamp:s.intraday?.lastBarAt,source:vertexSource,delayed:vertexSource==="yahoo"}}));
   if(quoteState==='error'&&Number.isFinite(Number(s.intraday?.price))){
    $('mark').textContent='≈$'+fmt(s.intraday.price);
-   $('stamp').textContent='Last Tastytrade candle (not a current bid/ask) · quote feed unavailable';
+   $('stamp').textContent=(vertexSource==='yahoo'?'Yahoo backup candle':'Last Tastytrade candle')+' · not a live bid/ask';
   }
  }catch(e){
   if(id!==generation)return;
@@ -191,7 +204,7 @@ function setTicker(v){
  if(ticker!==next){selectedExpiry='';availableDates=[]}ticker=next;$('tickerInput').value=ticker;$('ticker').textContent=ticker;
  const u=new URL(location.href);u.searchParams.set('ticker',ticker);if(selectedExpiry)u.searchParams.set('expiry',selectedExpiry);else u.searchParams.delete('expiry');history.replaceState({},'',u);
  window.dispatchEvent(new CustomEvent("wtc:market",{detail:{ticker,reset:true}}));
- quoteState='pending';vertexState='pending';quoteFailureCode='';vertexFailureCode='';resetDisplay();feedBadge();
+ quoteState='pending';vertexState='pending';quoteSource='';vertexSource='';quoteFailureCode='';vertexFailureCode='';resetDisplay();feedBadge();
  loadQuote(id);loadVertex(id);
 }
 
