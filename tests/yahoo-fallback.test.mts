@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parseChart,parseYahooCall,yahooEquityQuote,yahooEquityBars,yahooCallValue} from "../netlify/functions/lib/yahoo-fallback.mts";
+import {parseChart,parseYahooCall,yahooEquityQuote,yahooEquityBars,yahooCallValue,yahooExtendedFromChart} from "../netlify/functions/lib/yahoo-fallback.mts";
 
 const t=Math.floor(Date.parse("2026-12-23T20:59:00Z")/1000);
 const chart=(symbol:string,interval:"1m"|"1d",amount=230)=>({
@@ -41,26 +41,62 @@ test("Yahoo call must match exact OCC, strike and expiry",()=>{
  assert.equal(parseYahooCall(optionData([{...optionRow,contractSymbol:"SPY270108P00660000"}]),"SPY",symbol,660,"2027-01-08"),null);
  assert.equal(parseYahooCall(optionData([{...optionRow,bid:25,ask:23.5}]),"SPY",symbol,660,"2027-01-08"),null);
 });
-test("fall back price explicitly has no fake stock bid/ask",async()=>{
- const old=globalThis.fetch;
- const now=Math.floor(Date.now()/1000);
+test("backup quote keeps regular cash price even when after-hours is newer",async()=>{
+ const old=globalThis.fetch,realNow=Date.now;
+ const when=Date.parse("2026-12-23T22:08:00Z");
+ Date.now=()=>when;
  const data=chart("SPY","1m",230);
- const r=data.chart.result[0],shift=now-t;
- r.timestamp=r.timestamp.map(x=>x+shift);
- r.meta.regularMarketTime=now;
- globalThis.fetch=async()=>Response.json(data);
+ data.chart.result[0].meta.postMarketPrice=682.10;
+ data.chart.result[0].meta.postMarketTime=Math.floor(Date.parse("2026-12-23T22:05:00Z")/1000);
+ let requested="";
+ globalThis.fetch=async(u:RequestInfo|URL)=>{requested=String(u);return Response.json(data);};
  try{
   const q=await yahooEquityQuote("SPY");
   assert.equal(q.source,"yahoo");
   assert.equal(q.bid,null);
   assert.equal(q.ask,null);
-  assert.equal(q.mark,680.22);
+  assert.equal(q.mark,680.22); // regular market, NEVER overridden by 682.10
+  assert.equal(q.extended?.price,682.10);
+  assert.equal(q.extended?.session,"AFTER_HOURS");
   assert.equal(q.referenceOnly,true);
- }finally{globalThis.fetch=old;}
+  assert.match(requested,/includePrePost=true/);
+ }finally{globalThis.fetch=old;Date.now=realNow;}
+});
+test("Yahoo prefers newest valid premarket metadata over previous postmarket",()=>{
+ const data=parseChart(chart("SPY","1m",230),"SPY","1m")!;
+ data.meta.postMarketPrice=682.1;
+ data.meta.postMarketTime=Math.floor(Date.parse("2026-12-23T22:05:00Z")/1000);
+ data.meta.preMarketPrice=684.9;
+ data.meta.preMarketTime=Math.floor(Date.parse("2026-12-24T12:59:00Z")/1000);
+ const ext=yahooExtendedFromChart(data,Date.parse("2026-12-24T13:01:00Z"));
+ assert.equal(ext?.session,"PREMARKET");
+ assert.equal(ext?.price,684.9);
+ assert.equal(ext?.updatedAt,"2026-12-24T12:59:00.000Z");
+});
+test("Yahoo early-close after-hours and chart candle backup are supported",()=>{
+ const data=parseChart(chart("SPY","1m",230),"SPY","1m")!;
+ data.meta.postMarketPrice=682.2;
+ data.meta.postMarketTime=Math.floor(Date.parse("2026-12-24T18:20:00Z")/1000);
+ assert.equal(yahooExtendedFromChart(data,Date.parse("2026-12-24T18:23:00Z"))?.price,682.2);
+ delete data.meta.postMarketPrice;
+ delete data.meta.postMarketTime;
+ data.bars=[{t:Math.floor(Date.parse("2026-12-24T18:19:00Z")/1000),
+   o:682,h:683,l:682,c:682.34,v:300}];
+ assert.equal(yahooExtendedFromChart(data,Date.parse("2026-12-24T18:23:00Z"))?.price,682.34);
+ data.bars[0].v=0;
+ assert.equal(yahooExtendedFromChart(data,Date.parse("2026-12-24T18:23:00Z")),null);
+});
+test("Yahoo never promotes a holiday/invalid-session postmarket quote",()=>{
+ const data=parseChart(chart("SPY","1m",230),"SPY","1m")!;
+ data.meta.postMarketPrice=685;
+ data.meta.postMarketTime=Math.floor(Date.parse("2026-12-25T22:30:00Z")/1000);
+ assert.equal(yahooExtendedFromChart({...data,bars:[]},Date.parse("2026-12-25T22:34:00Z")),null);
 });
 test("Yahoo charts produce usable 1m and 1d arrays when Tasty unavailable",async()=>{
  const old=globalThis.fetch;
+ const requested:string[]=[];
  globalThis.fetch=async(u:RequestInfo|URL)=>{
+  requested.push(String(u));
   const url=new URL(String(u));
   return Response.json(chart("QQQ",url.searchParams.get("interval")==="1m"?"1m":"1d",250));
  };
@@ -69,6 +105,7 @@ test("Yahoo charts produce usable 1m and 1d arrays when Tasty unavailable",async
   assert.equal(data.fallback,true);
   assert.equal(data.minuteBars.length,250);
   assert.equal(data.dailyBars.length,250);
+  assert.ok(requested.every(u=>new URL(u).searchParams.get("includePrePost")==="false"));
  }finally{globalThis.fetch=old;}
 });
 test("inaccessible Yahoo option chain fails closed rather than inventing option value",async()=>{
