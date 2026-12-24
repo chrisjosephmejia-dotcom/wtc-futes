@@ -1,0 +1,17 @@
+name: Diagnose Yahoo daily-bar gap
+on:
+  push:
+    branches: [fix/yahoo-eod-latest-20261223]
+    paths:
+      - 'scripts/yahoo-gap-probe.mjs'
+      - '.github/workflows/yahoo-gap-probe.yml'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node scripts/yahoo-gap-probe.mjs
