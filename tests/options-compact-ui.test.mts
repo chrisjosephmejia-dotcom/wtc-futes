@@ -77,3 +77,24 @@ test("core options info is visible; campaign and detail copy are collapsed by de
  assert.match(html,/<details class="marketFootnote">/);
  assert.doesNotMatch(defense,/As of "\+p\.asOf\+" cash close · Level and price thresholds/);
 });
+
+test("one HTML document and one position-reader bootstrap",()=>{
+ const html=read("../public/index.html");
+ assert.equal(html.split("</html>").length-1,1);
+ assert.ok(html.trimEnd().endsWith("</html>"));
+ assert.equal(html.split('<script src="/position-reader.js">').length-1,1);
+ assert.equal(html.split('<input id="tickerInput"').length-1,1);
+});
+test("hide unverified expiry picker",()=>{
+ const html=read("../public/index.html");
+ assert.ok(html.includes('id="expiryCalendarWrap" hidden'));
+ assert.ok(html.includes("hidden=!availableDates.length"));
+ assert.ok(html.includes("Estimated weekly expiry · broker list unavailable"));
+});
+test("ambiguous SPY calls remain visible and require reconciliation",()=>{
+ assert.ok(defense.includes("const ambiguousOpens=opened.length>1"));
+ assert.ok(defense.includes("LEDGER CONFLICT · CONFIRM BROKER"));
+ assert.ok(defense.includes('Sheet row "+p.sourceRow'));
+ assert.ok(defense.includes("Two open call entries"));
+ assert.ok(defense.includes('mode="RECONCILE"'));
+});
