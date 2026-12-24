@@ -71,8 +71,12 @@ const el=(tag,klass,text)=>{const x=document.createElement(tag);if(klass)x.class
 const money=n=>typeof n==="number"&&Number.isFinite(n)?(n<0?"−":"")+"$"+Math.abs(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}):"—";
 function getPrice(t){
  const candidates=Object.values(feeds[t]).filter(x=>x&&Number.isFinite(x.price)&&x.price>0&&Number.isFinite(x.time)).sort((a,b)=>b.time-a.time);
- const data=candidates[0]||null;
- const qualified=window.WTCOptionsReference?.classifyPrice(data,Date.now())||{};
+ const classified=candidates.map(data=>({data,qualified:window.WTCOptionsReference?.classifyPrice(data,Date.now())||{}}));
+ // Prioritize an actual current-session price or verified completed-session
+ // reference over a newer out-of-session quote that cannot support advice.
+ const chosen=classified.find(x=>x.qualified.live)||classified.find(x=>x.qualified.reference)||classified[0];
+ const data=chosen?.data||null;
+ const qualified=chosen?.qualified||{};
  const extended=feeds[t].extended||null;
  const extendedState=window.WTCOptionsReference?.classifyExtended(extended,Date.now())||{};
  return {data,valid:qualified.live===true,reference:qualified.reference===true,
@@ -144,7 +148,7 @@ function render(){
  badge.textContent=mode+(usingReference&&mode!=="DATA CHECK"&&mode!=="RECONCILE"?" · REF":"");
  badge.className="wd-badge "+(mode==="DEFENSE"?"defense":mode==="STRIKE WATCH"||mode==="RECONCILE"?"watch":mode==="NORMAL"?"normal":"");
  intro.textContent=usingReference&&mode!=="DATA CHECK"&&mode!=="RECONCILE"
-   ?"Yahoo close · "+p.asOf+" · reference only"
+   ?"Market-close reference · "+p.asOf+" · not live"
    :reason;
  const ambiguousOpens=opened.length>1;
  const m=el("div","wd-metrics");
@@ -185,7 +189,7 @@ function render(){
  });
  if(suggested){
    const advice=el("div","wd-advice");
-   advice.append(el("div","wd-advice-title",usingReference?"NEXT MOVE · YAHOO CLOSE REF":"NEXT MOVE"));
+   advice.append(el("div","wd-advice-title",usingReference?"NEXT MOVE · MARKET CLOSE REF":"NEXT MOVE"));
    if(usingReference)advice.append(el("p","wd-reference-note",
      "Reference only · verify broker before trading"));
    if(Number.isInteger(suggested.urgencyLevel)&&suggested.urgencyLevel>=1&&suggested.urgencyLevel<=3)
