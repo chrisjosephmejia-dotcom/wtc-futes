@@ -137,12 +137,18 @@ function renderQuote(q){
  const ext=q.source==='yahoo'?q.extended:null;
  const extTime=Date.parse(String(ext?.updatedAt||''));
  const eligible=Number.isFinite(Number(ext?.price))&&Number(ext?.price)>0&&
-  Number.isFinite(extTime)&&extTime<=Date.now()+30000&&Date.now()-extTime<=4*86400000;
+  Number.isFinite(extTime)&&extTime<=Date.now()+30000&&Date.now()-extTime<=4*86400000&&
+  window.WTCOptionsReference?.classifyExtended(ext)?.available===true;
  $('extendedQuote').hidden=!eligible;
  if(eligible){
   const preview=window.WTCOptionsReference?.classifyExtended(ext)?.preview===true;
   $('extendedLabel').textContent=(ext.session==='PREMARKET'?'PREMARKET':'AFTER-HOURS')+' · YAHOO';
-  $('extendedMark').textContent='≈
+  $('extendedMark').textContent='≈$'+fmt(ext.price);
+  $('extendedStamp').textContent=new Date(extTime).toLocaleString('en-US',{
+   timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+
+   ' CT · '+(preview?'recent reference':'last print / may be stale');
+ }
+}
 function renderExpiryControls(s){
  availableDates=(s.availableExpiries||[]).map(x=>x.date);
  const dropdown=$('expirySelect');dropdown.replaceChildren();
