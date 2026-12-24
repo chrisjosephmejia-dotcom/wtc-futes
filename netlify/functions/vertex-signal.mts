@@ -109,6 +109,13 @@ export default async(req:Request,_ctx:Context)=>{
   }else if(stale){
    decision="WAIT — STALE DATA";reason="Latest one-minute bar is more than 3 minutes old. No fresh Vertex trade signal.";formation="NONE";
   }
+  // Yahoo 1m history is useful context but not a verified low-latency execution
+  // feed. Preserve all analytics, but never certify a new CC/CSP entry from it.
+  if(d.fallback && open){
+   decision="WAIT — YAHOO BACKUP";
+   reason="Yahoo fallback: price/trend monitoring only. Intraday bars may lag; no new Vertex entry confirmation without Tastytrade.";
+   formation="NONE";
+  }
   const bias=clamp(cc-csp,-100,100);
 
   return Response.json({ok:true,ticker,decision,reason,formation,readiness:{cc,csp,bias},turns:{upside:upsideTurn,downside:downsideTurn},
@@ -119,7 +126,7 @@ export default async(req:Request,_ctx:Context)=>{
     outlook:{fridayBias,upProbability,downProbability,estimatedLow,estimatedHigh,rangePct,sessions,score:outlookScore,horizonMode},
     eventRisk:{events:context.events,eventsBeforeExpiry:context.eventsBeforeExpiry,coverageEnd:context.horizon,displayHorizon:context.displayHorizon},
     polymarket:context.polymarket,
-    factors,source:d.source,updatedAt:new Date().toISOString()
+    factors,source:d.source,delayedFallback:Boolean(d.fallback),updatedAt:new Date().toISOString()
   },{headers:{"Cache-Control":"no-store"}});
  }catch(e:any){
   const raw=String(e?.message||"");
