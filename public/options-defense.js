@@ -175,6 +175,12 @@ function render(){
  const valuation=sheet.fundamentals?.[selected]||null;
  const valTime=Date.parse(String(valuation?.quoteAt||""));
  const valSpot=Number(valuation?.underlying);
+ const referenceTasty=valuation?.source==="tastytrade"&&valuation?.status==="STALE"&&
+   Number.isFinite(valTime)&&Date.now()-valTime>=0&&Date.now()-valTime<=4*86400000&&
+   Number.isFinite(Number(valuation.optionBid))&&Number.isFinite(Number(valuation.optionAsk))&&
+   Number(valuation.optionBid)>=0&&Number(valuation.optionAsk)>0&&
+   Number(valuation.optionBid)<=Number(valuation.optionAsk)&&
+   Number.isFinite(Number(valuation.optionMid));
  const valuationYahoo=valuation?.source==="yahoo"&&valuation?.status==="DELAYED"&&
    Number.isFinite(Number(valuation.optionAsk))&&Number.isFinite(Number(valuation.optionMid))&&
    Number.isFinite(Number(valuation.underlying))&&p.data&&
@@ -253,12 +259,17 @@ function render(){
        (p.data?Math.max(0,p.data.price-Number(leg.strike)):null);
      const formatted=n=>Number.isFinite(n)?"$"+Number(n).toFixed(2):"—";
      item("Intrinsic"+(!p.valid?" · ref":""),formatted(intrinsic));
-     item(valuationYahoo?"Extrinsic · est":"Extrinsic · mid",
+     item(valuationYahoo?"Extrinsic · est":referenceTasty?"Extrinsic · ref":"Extrinsic · mid",
        valuationFresh?formatted(valuation.extrinsicMid):
-       valuationYahoo?"≈"+formatted(valuation.extrinsicMid):"—");
-     item(valuationYahoo?"Ask · delayed":"Buyback ask",
+       valuationYahoo?"≈"+formatted(valuation.extrinsicMid):
+       referenceTasty&&Number.isFinite(Number(valuation.underlying))&&
+         Number.isFinite(Date.parse(String(valuation.underlyingAt)))&&
+         Math.abs(Date.parse(String(valuation.underlyingAt))-valTime)<=120000&&
+         Number(valuation.optionMid)+0.02>=Math.max(0,Number(valuation.underlying)-Number(leg.strike))
+         ?"≈"+formatted(Math.max(0,Number(valuation.optionMid)-Math.max(0,Number(valuation.underlying)-Number(leg.strike)))):"—");
+     item(valuationYahoo?"Ask · delayed":referenceTasty?"Ask · last ref":"Buyback ask",
        valuationFresh?formatted(valuation.optionAsk):
-       valuationYahoo?"≈"+formatted(valuation.optionAsk):"—");
+       (valuationYahoo||referenceTasty)?"≈"+formatted(valuation.optionAsk):"—");
      advice.append(values);
      // Compact, issuer-unverified ex-div line; full detail stays collapsed.
      const exDiv=window.WTCExDividend?.summarize({
@@ -277,6 +288,12 @@ function render(){
      }
      if(valuationYahoo){
        advice.append(el("p","wd-reference-note","Yahoo option estimate · ≥15m delayed"));
+     }
+     if(referenceTasty){
+       advice.append(el("p","wd-warn","Last tastytrade option bid "+formatted(valuation.optionBid)+
+         " · ask "+formatted(valuation.optionAsk)+" · as of "+
+         new Date(valTime).toLocaleString("en-US",{timeZone:"America/Chicago"})+
+         " CT · STALE REFERENCE ONLY, not an executable buyback quote."));
      }
      if(valuationFresh){
        const fund=valuation.assignmentSignal;
@@ -314,7 +331,7 @@ function render(){
          }
          advice.append(context);
        }
-       if(!valuationYahoo)advice.append(el("p","wd-reference-note",
+       if(!valuationYahoo&&!referenceTasty)advice.append(el("p","wd-reference-note",
          "Option quote unavailable"));
      }
    }
