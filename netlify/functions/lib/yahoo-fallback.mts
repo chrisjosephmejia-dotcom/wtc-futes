@@ -1,4 +1,4 @@
-import { nyseCashSessionMinutes } from "./nyse-sessions.mjs";
+import { nyseCashSessionMinutes } from "./nyse-sessions.mts";
 /**
  * Read-only Yahoo Finance contingency feed for SPY/QQQ.
  * The public chart endpoint often works without an authenticated brokerage.
@@ -118,7 +118,7 @@ export async function yahooEquityQuote(ticker:string){
      const c=nyTime(metaTime),n=nyseCashSessionMinutes(c.date);
      return n>0&&c.minute===570+n;
     })());
- const regular=metaRegular&&(!lastRegular||metaTime!>=lastRegular.t)?
+ const regular=metaRegular&&(!lastRegular||metaTime! >= lastRegular.t)?
    {time:metaTime!,price:metaPrice!}:
    lastRegular?{time:lastRegular.t,price:lastRegular.c}:null;
  if(!regular||Date.now()-regular.time*1000>4*86400000||
