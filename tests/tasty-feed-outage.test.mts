@@ -45,3 +45,17 @@ test("both market feeds remain on-demand and trading signals still pause on fail
  assert.match(html,/NO ACTIVE SIGNAL/);
  assert.match(html,/Quote unavailable/);
 });
+
+test("Yahoo fallback is wired into both public quote and Vertex feeds and marked advisory",()=>{
+ const equityData=read("netlify/functions/lib/equity-data.mts");
+ const vertex=read("netlify/functions/vertex-signal.mts");
+ const defensive=read("public/options-defense.js");
+ assert.match(quote,/yahooEquityQuote/);
+ assert.match(equityData,/yahooEquityBars/);
+ assert.match(vertex,/WAIT — YAHOO BACKUP/);
+ assert.match(vertex,/formation="NONE"/);
+ assert.match(html,/Yahoo backup · advisory/);
+ assert.match(html,/not live bid\/ask/);
+ assert.match(defensive,/Yahoo options ≥15m delayed/);
+ assert.match(defensive,/optionQuoteConfirmed|valuationYahoo/);
+});
