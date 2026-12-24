@@ -133,3 +133,41 @@ test("indicative quote never becomes fresh or an assignment warning",async()=>{
   assert.equal(r.assignmentSignal,"UNKNOWN");
  }finally{globalThis.fetch=old;}
 });
+
+const zeroVolumeExtendedFixture=price=>{
+ const data=chart("SPY","1m",230);
+ data.chart.result[0].meta.hasPrePostMarketData=true;
+ const point=Math.floor(Date.parse("2026-12-24T00:59:00Z")/1000);
+ data.chart.result[0].timestamp.push(point);
+ const q=data.chart.result[0].indicators.quote[0];
+ q.open.push(price);q.high.push(price+0.01);q.low.push(price-0.01);
+ q.close.push(price);q.volume.push(0);
+ return data;
+};
+test("Zero-volume after-hours candle is displayed only if both Yahoo hosts agree",async()=>{
+ const old=globalThis.fetch,realNow=Date.now;
+ Date.now=()=>Date.parse("2026-12-24T13:20:00Z");
+ let hostCalls=0;
+ globalThis.fetch=async(_u:RequestInfo|URL)=>{
+  hostCalls++;
+  return Response.json(zeroVolumeExtendedFixture(734.47));
+ };
+ try{
+  const quote=await yahooEquityQuote("SPY");
+  assert.equal(quote.mark,680.22);
+  assert.equal(quote.extended?.price,734.47);
+  assert.equal(quote.extended?.session,"AFTER_HOURS");
+  assert.equal(hostCalls,2);
+ }finally{globalThis.fetch=old;Date.now=realNow;}
+});
+test("Disagreeing Yahoo hosts cannot confirm zero-volume extended quote",async()=>{
+ const old=globalThis.fetch,realNow=Date.now;
+ Date.now=()=>Date.parse("2026-12-24T13:20:00Z");
+ globalThis.fetch=async(u:RequestInfo|URL)=>Response.json(
+   zeroVolumeExtendedFixture(String(u).includes("query2")?734.70:734.47));
+ try{
+  const quote=await yahooEquityQuote("SPY");
+  assert.equal(quote.mark,680.22);
+  assert.equal(quote.extended,null);
+ }finally{globalThis.fetch=old;Date.now=realNow;}
+});
