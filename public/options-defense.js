@@ -39,6 +39,9 @@ const css=document.createElement("style");css.textContent=[
 ".wd-targets{display:flex;flex-wrap:wrap;gap:7px 16px}",
 ".wd-targets .wd-line{gap:6px;flex-wrap:wrap;margin:0}",
 ".wd-next-level{margin:7px 0 9px;padding:8px 10px;border:1px solid #47718a;border-radius:9px;background:#10283a}",
+".wd-ext-watch{margin-top:12px;padding:10px;border:1px solid #4b6884;border-radius:10px;background:#102335}",
+".wd-ext-watch strong{color:#e7f5ff;font-size:15px}",
+".wd-ext-watch .wd-small{margin:5px 0}",
 ".wd-next-level-label{font-size:10px;font-weight:800;letter-spacing:.06em;color:#85ccef}",
 ".wd-next-level-value{font-size:15px;font-weight:900;color:#eef9ff;margin-top:3px;line-height:1.5}",
 ".wd-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:9px 0}",
@@ -68,8 +71,12 @@ function getPrice(t){
  const candidates=Object.values(feeds[t]).filter(x=>x&&Number.isFinite(x.price)&&x.price>0&&Number.isFinite(x.time)).sort((a,b)=>b.time-a.time);
  const data=candidates[0]||null;
  const qualified=window.WTCOptionsReference?.classifyPrice(data,Date.now())||{};
+ const extended=feeds[t].extended||null;
+ const extendedState=window.WTCOptionsReference?.classifyExtended(extended,Date.now())||{};
  return {data,valid:qualified.live===true,reference:qualified.reference===true,
-   asOf:qualified.asOf||null};
+   asOf:qualified.asOf||null,extended,
+   extendedAvailable:extendedState.available===true,
+   extendedPreview:extendedState.preview===true};
 }
 function line(box,label,val){const x=el("div","wd-line");x.append(el("span","",label),el("strong","",val));box.append(x)}
 function metric(box,label,val){const x=el("div","wd-metric");x.append(el("label","",label),el("strong","",val));box.append(x)}
@@ -138,6 +145,8 @@ function render(){
  const m=el("div","wd-metrics");metric(m,"Calls",opened.length?opened.map(x=>x.contracts).join("+"):"0");
  metric(m,"Strike",leg?"$"+Number(leg.strike).toFixed(2):"—");
  metric(m,selected+" price"+(usingReference?" · close ref":""),p.data?"$"+p.data.price.toFixed(2):"—");
+ if(p.extendedAvailable)metric(m,(p.extended.session==="PREMARKET"?"Premarket":"After-hours")+" · Yahoo",
+   "≈$"+Number(p.extended.price).toFixed(2));
  if(p.data?.source==="yahoo")
    m.append(el("p","wd-compact","Yahoo backup · reference price. Option quotes delayed ≥15m."));
  panel.append(m);
@@ -194,6 +203,24 @@ function render(){
        box.append(el("div","wd-next-level-label","NEXT LEVEL "+(next.priceLevel||next.calendar?.level||"")));
        box.append(el("div","wd-next-level-value",segments.join(" · OR · ")));
        advice.append(box);
+     }
+   }
+   if(leg&&p.extendedPreview&&!needsCheck&&!sheetOld&&mode!=="DATA CHECK"&&mode!=="RECONCILE"){
+     const preview=window.WTCOptionsAdvice?.evaluate({
+       ticker:selected,state:"DEFENSE",position:leg,campaign:campaign||null,
+       price:p.extended.price,priceValid:true,todayChicago:sheet.todayChicago,
+       fundamentals:null
+     });
+     if(preview&&preview.urgencyLevel>=1){
+       const b=el("div","wd-ext-watch");
+       b.append(el("div","wd-next-level-label",
+         (p.extended.session==="PREMARKET"?"PREMARKET":"AFTER-HOURS")+" · YAHOO PREVIEW"));
+       b.append(el("strong","","≈$"+p.extended.price.toFixed(2)+" · LEVEL "+preview.urgencyLevel));
+       b.append(el("p","wd-small",preview.status+
+         (preview.nextLevel?.price?" · Next level ≥ $"+preview.nextLevel.price.toFixed(2):"")));
+       b.append(el("p","wd-warn",
+         "Indicative extended-hours movement, not a live option mark or roll instruction. Verify after the market opens."));
+       advice.append(b);
      }
    }
    if(leg){
@@ -322,6 +349,12 @@ window.addEventListener("wtc:market",e=>{
  const x=e.detail||{},t=x.ticker;if(t!=="SPY"&&t!=="QQQ")return;
  if(x.reset){feeds[t]={};render();return;}
  const k=x.kind==="vertex"?"vertex":"quote",ts=Date.parse(String(x.timestamp||""));
+ if(k==="quote"){
+   if(!x.error&&x.source==="yahoo"&&x.extended&&
+      Number.isFinite(Number(x.extended.price))&&Number(x.extended.price)>0)
+     feeds[t].extended={...x.extended,price:Number(x.extended.price)};
+   else delete feeds[t].extended;
+ }
  if(!x.error&&Number.isFinite(Number(x.price))&&Number(x.price)>0){
   feeds[t][k]={price:Number(x.price),time:ts,
     source:x.source==="yahoo"?"yahoo":k==="vertex"?"1-minute candle":"tastytrade"};

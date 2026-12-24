@@ -1,3 +1,4 @@
+import { nyseCashSessionMinutes } from "./nyse-sessions.mts";
 /**
  * Read-only Yahoo Finance contingency feed for SPY/QQQ.
  * The public chart endpoint often works without an authenticated brokerage.
@@ -36,14 +37,14 @@ export function parseChart(data:any,ticker:YahooSymbol,interval:"1m"|"1d"):{
  if(interval==="1d"&&dedup.length<220)return null;
  return {bars:dedup,meta:c.meta};
 }
-async function chart(ticker:YahooSymbol,interval:"1m"|"1d",range:"5d"|"2y"){
+async function chart(ticker:YahooSymbol,interval:"1m"|"1d",range:"5d"|"2y",includeExtended=false){
  let last:unknown;
  for(const host of endpoints){
   try{
    const u=new URL("https://"+host+"/v8/finance/chart/"+ticker);
    u.searchParams.set("interval",interval);
    u.searchParams.set("range",range);
-   u.searchParams.set("includePrePost","false");
+   u.searchParams.set("includePrePost",includeExtended?"true":"false");
    u.searchParams.set("events","div,splits");
    const res=await fetch(u,{headers:commonHeaders,signal:AbortSignal.timeout(5000)});
    if(!res.ok)throw new Error("yahoo_chart_http_"+res.status);
@@ -54,19 +55,81 @@ async function chart(ticker:YahooSymbol,interval:"1m"|"1d",range:"5d"|"2y"){
  }
  throw new Error("yahoo_chart_unavailable"); // Do not leak upstream data.
 }
+export type YahooExtended={session:"PREMARKET"|"AFTER_HOURS";price:number;updatedAt:string;source:"yahoo";referenceOnly:true};
+const nyTime=(seconds:number)=>{
+ const fields=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",
+  year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",
+  minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(seconds*1000));
+ const part=(type:string)=>fields.find(p=>p.type===type)?.value??"";
+ return {date:part("year")+"-"+part("month")+"-"+part("day"),
+  minute:Number(part("hour"))*60+Number(part("minute"))};
+};
+function periodAt(seconds:number):"PREMARKET"|"AFTER_HOURS"|"REGULAR"|"CLOSED"{
+ if(!Number.isFinite(seconds)||seconds<=0)return "CLOSED";
+ const {date,minute}=nyTime(seconds),length=nyseCashSessionMinutes(date);
+ if(!length)return "CLOSED";
+ const close=570+length;
+ if(minute>=240&&minute<570)return "PREMARKET";
+ if(minute>=570&&minute<close)return "REGULAR";
+ if(minute>=close&&minute<=1200)return "AFTER_HOURS";
+ return "CLOSED";
+}
+/** Prefer timestamped Yahoo pre/post metadata, then nonzero-volume 1m candles. */
+export function yahooExtendedFromChart(data:{
+ bars:YahooBar[];meta:any
+},nowMs=Date.now()):YahooExtended|null{
+ const options:{time:number;price:number;session:"PREMARKET"|"AFTER_HOURS"}[]=[];
+ for(const [session,key] of [["PREMARKET","preMarket"],["AFTER_HOURS","postMarket"]] as const){
+  const time=num(data.meta?.[key+"Time"]),price=ym(data.meta?.[key+"Price"]);
+  if(time!==null&&price!==null&&periodAt(time)===session)
+   options.push({time,price,session});
+ }
+ // Yahoo may omit preMarketPrice/postMarketPrice from chart metadata. Intraday
+ // volume-qualified pre/post candles can still supply an indicative last print.
+ for(let i=data.bars.length-1;i>=0&&i>=data.bars.length-120;i--){
+  const bar=data.bars[i],session=periodAt(bar.t);
+  if((session==="PREMARKET"||session==="AFTER_HOURS")&&bar.v>0)
+   options.push({time:bar.t,price:bar.c,session});
+ }
+ options.sort((a,b)=>b.time-a.time);
+ const latest=options.find(x=>x.time*1000<=nowMs+30000 &&
+  nowMs-x.time*1000<=4*86400000);
+ return latest?{session:latest.session,price:latest.price,
+   updatedAt:new Date(latest.time*1000).toISOString(),
+   source:"yahoo",referenceOnly:true}:null;
+}
+function latestRegularBar(bars:YahooBar[]):YahooBar|null{
+ for(let i=bars.length-1;i>=0;i--){
+  const bar=bars[i],{minute,date}=nyTime(bar.t);
+  const length=nyseCashSessionMinutes(date);
+  if(length&&minute>=570&&minute<=570+length)return bar;
+ }
+ return null;
+}
 export async function yahooEquityQuote(ticker:string){
  if(!allowed(ticker))throw new Error("unsupported_yahoo_ticker");
- const u=await chart(ticker,"1m","5d");
- const last=u.bars.at(-1)!;
+ const u=await chart(ticker,"1m","5d",true);
+ const lastRegular=latestRegularBar(u.bars);
  const metaTime=num(u.meta?.regularMarketTime),metaPrice=ym(u.meta?.regularMarketPrice);
- const liveCandidate=metaPrice!==null&&metaTime!==null&&metaTime>=last.t?
-  {time:metaTime,price:metaPrice}:{time:last.t,price:last.c};
- if(Date.now()-liveCandidate.time*1000>4*86400000||liveCandidate.time*1000>Date.now()+60000)
-  throw new Error("yahoo_chart_stale");
- return {ok:true,source:"yahoo",feed:"Yahoo equity chart · backup",ticker,
-   updatedAt:new Date(liveCandidate.time*1000).toISOString(),receivedAt:new Date().toISOString(),
-   mark:liveCandidate.price,mid:null,bid:null,ask:null,last:liveCandidate.price,
-   delayed:true,optionQuotesDelayedMinutes:15,referenceOnly:true};
+ const metaRegular=metaTime!==null&&metaPrice!==null&&
+   (periodAt(metaTime)==="REGULAR"||
+    // Exact cash close time is no longer tagged REGULAR.
+    (()=>{
+     const c=nyTime(metaTime),n=nyseCashSessionMinutes(c.date);
+     return n>0&&c.minute===570+n;
+    })());
+ const regular=metaRegular&&(!lastRegular||metaTime! >= lastRegular.t)?
+   {time:metaTime!,price:metaPrice!}:
+   lastRegular?{time:lastRegular.t,price:lastRegular.c}:null;
+ if(!regular||Date.now()-regular.time*1000>4*86400000||
+    regular.time*1000>Date.now()+60000)throw new Error("yahoo_regular_quote_stale");
+ const extended=yahooExtendedFromChart(u);
+ return {ok:true,source:"yahoo",feed:"Yahoo equity chart · extended-hour backup",ticker,
+   updatedAt:new Date(regular.time*1000).toISOString(),
+   receivedAt:new Date().toISOString(),
+   mark:regular.price,mid:null,bid:null,ask:null,last:regular.price,
+   regular:{price:regular.price,updatedAt:new Date(regular.time*1000).toISOString()},
+   extended,delayed:true,optionQuotesDelayedMinutes:15,referenceOnly:true};
 }
 export async function yahooEquityBars(ticker:string){
  if(!allowed(ticker))throw new Error("unsupported_yahoo_ticker");

@@ -59,5 +59,23 @@ function classifyPrice(data,nowMs=Date.now()){
  return {live,reference:lastClose,asOf:lastClose?completed.date:null,
    marketOpen:open,expectedClose:completed?.date||null};
 }
-root.WTCOptionsReference={sessionMinutes,cashSessionOpen,latestCompletedSession,classifyPrice};
+function classifyExtended(data,nowMs=Date.now()){
+ const t=Date.parse(String(data?.updatedAt??"")),price=Number(data?.price),
+  clock=Number.isFinite(t)?ct(t):null;
+ const age=nowMs-t,valid=Boolean(data?.source==="yahoo"&&data?.referenceOnly===true&&
+   Number.isFinite(t)&&age>=-30000&&age<=4*86400000&&
+   Number.isFinite(price)&&price>0);
+ const length=clock?sessionMinutes(clock.date):0;
+ const isPre=data?.session==="PREMARKET"&&
+   clock?.minute>=180&&clock?.minute<510;
+ const isPost=data?.session==="AFTER_HOURS"&&length>0&&
+   clock?.minute>=510+length&&clock?.minute<=1140;
+ const eligible=Boolean(valid&&length>0&&(isPre||isPost));
+ // A recent Yahoo quote can be used for a planning preview when U.S. options
+ // aren't trading; it is NEVER a time-aligned live option or executable order.
+ return {available:eligible,preview:eligible&&!cashSessionOpen(nowMs)&&age<=20*60000,
+   stale:eligible&&age>20*60000,asOf:eligible?new Date(t).toISOString():null,
+   session:eligible?data.session:null};
+}
+root.WTCOptionsReference={sessionMinutes,cashSessionOpen,latestCompletedSession,classifyPrice,classifyExtended};
 })(typeof window!=="undefined"?window:globalThis);
