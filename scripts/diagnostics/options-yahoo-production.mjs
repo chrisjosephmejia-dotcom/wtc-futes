@@ -41,3 +41,5 @@ for(const range of ["1d","2d","5d"]){
   }catch(e){console.log(JSON.stringify({probe:"yahoo-prepost-raw",host,range,error:e?.name??"unknown"}))}
  }
 }
+
+// Verify the post-merge two-host extended quote recovery.
