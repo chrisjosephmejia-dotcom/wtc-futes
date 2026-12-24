@@ -74,11 +74,12 @@ function render(s){
  const feed=document.getElementById('feed');
  const diagnostic=s.diagnostics||{};
  const expected=diagnostic.expectedSession||s.expectedSession||null;
- const dataDelayed=Boolean(s.dataDelayed)||Boolean(expected&&s.asOf&&s.asOf!==expected);
- const delayNote=dataDelayed&&expected
-   ?' · Waiting for '+expected+' verified close'
-   :'';
  const absent=Array.isArray(diagnostic.delayedSymbols)?diagnostic.delayedSymbols:[];
+ const dataDelayed=Boolean(s.dataDelayed)||absent.length>0||
+   Boolean(expected&&s.asOf&&s.asOf!==expected);
+ const delayNote=dataDelayed&&expected
+   ?' · Waiting for '+expected+' validated factors'
+   :'';
  const missingNote=dataDelayed&&absent.length
    ?' ('+absent.slice(0,3).join(', ')+(absent.length>3?' +others':'')+')'
    :'';
