@@ -1,7 +1,7 @@
 {
-  "asOf": "2026-11-13",
+  "asOf": "2026-12-22",
   "centurion": {
-    "asOf": "2026-11-13",
+    "asOf": "2026-12-22",
     "caution": "The manual's Sept-01 81.5% checkpoint is inconsistent with independently verified Sept-02 and Oct-16 checks; rules remain frozen and site uses independently corroborated checkpoints.",
     "checkpointTrace": [
       {
@@ -205,36 +205,36 @@
     "emergencyExitTriggeredLatest": false,
     "factorMeasurements": {
       "breadth": {
-        "ema100": 0.220151,
-        "pass": false,
-        "ratio": 0.219109
+        "ema100": 0.220886,
+        "pass": true,
+        "ratio": 0.222478
       },
       "credit": {
-        "changePct": 0.814,
+        "changePct": 0.655,
         "pass": true,
-        "ratio": 0.748371,
-        "ratio20SessionsAgo": 0.742325
+        "ratio": 0.739604,
+        "ratio20SessionsAgo": 0.734789
       },
       "trend": {
-        "adjustedQQQ": 679.89,
-        "ema150": 695.81,
+        "adjustedQQQ": 669.19,
+        "ema150": 681.75,
         "pass": false
       },
       "utilities": {
-        "ema50": 0.055998,
+        "ema50": 0.058324,
         "pass": false,
-        "ratio": 0.05838
+        "ratio": 0.059133
       },
       "volatility": {
         "pass": true,
-        "vix": 19.3,
-        "vix3m": 20.62
+        "vix": 17.35,
+        "vix3m": 20.13
       }
     },
     "factors": {
-      "breadth": false,
+      "breadth": true,
       "credit": true,
-      "date": "2026-11-13",
+      "date": "2026-12-22",
       "trend": false,
       "utilities": false,
       "volatility": true
@@ -303,10 +303,10 @@
     "manualScoreDifferenceSep1": 0.185,
     "manualSep1ParityPassed": false,
     "modeChangedLatestSession": false,
-    "observedSessions": 1577,
+    "observedSessions": 1603,
     "provisionalRegime": "OFF",
     "provisionalTarget": "TREASURY_BILL_ETF",
-    "rawScore": 0.333333,
+    "rawScore": 0.5,
     "sep1ManualCheck": {
       "date": "2026-09-01",
       "factors": {
@@ -328,118 +328,123 @@
       "smoothedScore": 0.999979
     },
     "skippedSessions": 0,
-    "smoothedScore": 0.249311,
+    "smoothedScore": 0.423842,
     "status": "candidate_complete"
   },
   "dataDelayed": true,
-  "evaluatedSession": "2026-11-13",
+  "evaluatedSession": "2026-12-22",
   "hybrid": {
-    "asOf": "2026-11-13",
+    "asOf": "2026-12-22",
     "closeCrosscheck20261016": true,
-    "ema270": 666.6518,
-    "ema80": 708.9945,
+    "ema270": 664.0175,
+    "ema80": 681.797,
     "emaRegime": "BULLISH",
     "kingAnchorMatched": true,
     "kingAnchorYahooClose": 723.03,
-    "kingCurrentBearLow": 656.1,
-    "kingCurrentBullHigh": 751.27,
-    "kingLastCompletedWeek": "2026-11-13",
-    "kingRegime": "BEARISH",
+    "kingCurrentBearLow": 608.45,
+    "kingCurrentBullHigh": 677.9,
+    "kingLastCompletedWeek": "2026-12-18",
+    "kingRegime": "BULLISH",
     "kingSwitches": [
       {
         "close": 709.7999877929688,
         "date": "2026-10-16",
         "mode": "BEARISH"
+      },
+      {
+        "close": 650.989990234375,
+        "date": "2026-11-27",
+        "mode": "BULLISH"
       }
     ],
-    "kingWeeklyObservations": 15,
+    "kingWeeklyObservations": 20,
     "lastFourWeeklyCloses": [
       {
-        "close": 704.4,
-        "date": "2026-10-23"
+        "close": 650.99,
+        "date": "2026-11-27"
       },
       {
-        "close": 690.49,
-        "date": "2026-10-30"
+        "close": 654.41,
+        "date": "2026-12-04"
       },
       {
-        "close": 656.1,
-        "date": "2026-11-06"
+        "close": 640.57,
+        "date": "2026-12-11"
       },
       {
-        "close": 679.89,
-        "date": "2026-11-13"
+        "close": 677.9,
+        "date": "2026-12-18"
       }
     ],
-    "provisionalTarget": "QQQ",
-    "qqqClose": 679.89,
+    "provisionalTarget": "TQQQ",
+    "qqqClose": 669.19,
     "status": "candidate_complete"
   },
-  "lastCompletedSession": "2026-11-16",
+  "lastCompletedSession": "2026-12-23",
   "note": "Research diagnostic only; candidate values are not verified published recommendations.",
-  "observationCount": 1727,
+  "observationCount": 1753,
   "readyForLiveSignals": false,
   "sourceErrors": [],
   "sources": {
     "HYG": {
-      "count": 1727,
-      "end": "2026-11-13",
+      "count": 1753,
+      "end": "2026-12-22",
       "excludedOpenSession": 0,
       "invalid": 1,
       "last120Missing": 0,
       "start": "2020-01-02"
     },
     "LQD": {
-      "count": 1727,
-      "end": "2026-11-13",
+      "count": 1753,
+      "end": "2026-12-22",
       "excludedOpenSession": 0,
       "invalid": 1,
       "last120Missing": 0,
       "start": "2020-01-02"
     },
     "QQEW": {
-      "count": 1727,
-      "end": "2026-11-13",
+      "count": 1753,
+      "end": "2026-12-22",
       "excludedOpenSession": 0,
       "invalid": 1,
       "last120Missing": 0,
       "start": "2020-01-02"
     },
     "QQQ": {
-      "count": 1727,
-      "end": "2026-11-13",
+      "count": 1753,
+      "end": "2026-12-22",
       "excludedOpenSession": 0,
       "invalid": 1,
       "last120Missing": 0,
       "start": "2020-01-02"
     },
     "SPY": {
-      "count": 1727,
-      "end": "2026-11-13",
+      "count": 1753,
+      "end": "2026-12-22",
       "excludedOpenSession": 0,
       "invalid": 1,
       "last120Missing": 0,
       "start": "2020-01-02"
     },
     "XLU": {
-      "count": 1727,
-      "end": "2026-11-13",
+      "count": 1753,
+      "end": "2026-12-22",
       "excludedOpenSession": 0,
       "invalid": 1,
       "last120Missing": 0,
       "start": "2020-01-02"
     },
     "^VIX": {
-      "count": 1730,
-      "end": "2026-11-16",
+      "count": 1757,
+      "end": "2026-12-23",
       "excludedOpenSession": 0,
       "invalid": 63,
       "last120Missing": 0,
       "start": "2020-01-02"
     },
     "^VIX3M": {
-      "count": 1728,
-      "end": "2026-11-16",
+      "count": 1754,
+      "end": "2026-12-23",
       "excludedOpenSession": 0,
       "invalid": 0,
       "last120Missing": 0,

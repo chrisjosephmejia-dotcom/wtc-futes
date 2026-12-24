@@ -1,35 +1,111 @@
 {
-  "asOf": "2026-11-13",
+  "asOf": "2026-12-22",
   "centurion": {
-    "asOf": "2026-11-13",
+    "asOf": "2026-12-22",
+    "lastVerified": {
+      "action": "NO REGIME CHANGE",
+      "asOf": "2026-12-23",
+      "emergencyExitTriggered": false,
+      "execution": "Completed closing session determines next regular-session target",
+      "factorMeasurements": {
+        "breadth": {
+          "ema100": 0.220866,
+          "pass": true,
+          "ratio": 0.221459
+        },
+        "credit": {
+          "changePct": 0.653,
+          "pass": true,
+          "ratio": 0.73959,
+          "ratio20SessionsAgo": 0.734789
+        },
+        "trend": {
+          "adjustedQQQ": 677.26,
+          "ema150": 681.86,
+          "pass": false
+        },
+        "utilities": {
+          "ema50": 0.05832,
+          "pass": false,
+          "ratio": 0.059025
+        },
+        "volatility": {
+          "pass": true,
+          "vix": 15.68,
+          "vix3m": 19.16
+        }
+      },
+      "factors": {
+        "breadth": true,
+        "credit": true,
+        "date": "2026-12-23",
+        "trend": false,
+        "utilities": false,
+        "volatility": true
+      },
+      "historicalValidation": {
+        "aprilRiskOnEntry": true,
+        "note": "Prior Sept-01 recorded 81.5% is inconsistent with the independently checked Sept-02 near-100% score. Frozen strategy rules unchanged.",
+        "oct16ScoresAndFactors": true,
+        "sep2Near100": true
+      },
+      "lastRiskOffSignalDate": "2026-10-26",
+      "lastRiskOnSignalDate": "2026-04-16",
+      "modeChangedLatestSession": false,
+      "rawScore": 0.5,
+      "regime": "RISK-OFF",
+      "smoothedScore": 0.423842,
+      "target": "TREASURY_BILL_ETF",
+      "verified": true
+    },
     "reason": "Historical factor data or independent checkpoint validation incomplete",
     "verified": false
   },
   "dataCoverage": {
-    "end": "2026-11-13",
-    "sessions": 1727,
+    "end": "2026-12-22",
+    "sessions": 1753,
     "start": "2020-01-02"
   },
   "dataDelayed": true,
-  "expectedSession": "2026-11-16",
+  "diagnostics": {
+    "checkedAt": "2026-12-24T02:12:37.495Z",
+    "delayedSymbols": [
+      "QQQ",
+      "HYG",
+      "LQD",
+      "QQEW",
+      "XLU",
+      "SPY"
+    ],
+    "evaluatedSession": "2026-12-22",
+    "expectedSession": "2026-12-23",
+    "liveTastytradeRequired": false,
+    "source": "Yahoo end-of-day daily histories"
+  },
+  "expectedSession": "2026-12-23",
   "hybrid": {
     "lastVerified": {
-      "asOf": "2026-11-13",
-      "ema270": 666.6518,
-      "ema80": 708.9945,
+      "asOf": "2026-12-22",
+      "ema270": 664.0175,
+      "ema80": 681.797,
       "emaRegime": "BULLISH",
       "execution": "Next regular session after confirmed close",
-      "kingLastCompletedWeek": "2026-11-13",
-      "kingRegime": "BEARISH",
+      "kingLastCompletedWeek": "2026-12-18",
+      "kingRegime": "BULLISH",
       "kingSwitches": [
         {
           "close": 709.7999877929688,
           "date": "2026-10-16",
           "mode": "BEARISH"
+        },
+        {
+          "close": 650.989990234375,
+          "date": "2026-11-27",
+          "mode": "BULLISH"
         }
       ],
-      "qqqClose": 679.89,
-      "target": "QQQ",
+      "qqqClose": 669.19,
+      "target": "TQQQ",
       "verified": true
     },
     "reason": "Latest completed session missing",
