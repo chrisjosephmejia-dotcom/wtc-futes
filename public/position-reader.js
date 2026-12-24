@@ -19,7 +19,9 @@ style.textContent=`
 .wtc-positions .wtc-login{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}
 .wtc-positions [hidden]{display:none !important}
 .wtc-positions input{background:#090f1b;color:#fff;border:1px solid #2b3952;border-radius:9px;padding:10px 12px}
-.wtc-positions .wtc-position{padding:12px;margin:10px 0 4px;border:1px solid #293950;background:#0b1321;border-radius:12px}
+.wtc-positions .wtc-position{padding:10px;margin:6px 0 4px;border:1px solid #293950;background:#0b1321;border-radius:10px}
+.wtc-positions .wtc-ledger{margin-top:6px;border-top:1px solid #273e53;padding-top:5px}
+.wtc-positions .wtc-ledger>summary{color:#9dcde6;font-size:12px;cursor:pointer;font-weight:700}
 .wtc-positions .wtc-position strong{display:block;font-size:17px;margin:4px 0}
 .wtc-positions .wtc-warning{color:#ffd45a}
 .wtc-positions .wtc-success{color:#4ee0a1}
@@ -29,10 +31,10 @@ input.type="hidden";input.setAttribute("aria-hidden","true");
 const buttons=document.createElement("div");buttons.className="wtc-symbols";buttons.setAttribute("role","group");buttons.setAttribute("aria-label","Underlying ETF");
 const panel=document.createElement("section");panel.className="wtc-positions";panel.id="wtc-positions-panel";
 panel.innerHTML=`
-<div class="wtc-top"><div><h2>Open calls · Sheets</h2><div class="wtc-note">Read-only · verify broker</div></div><button id="wtc-refresh-positions" type="button">Refresh sheet</button></div>
+<div class="wtc-top"><div><h2>Sheets · positions</h2><div class="wtc-note">Read-only · verify broker</div></div><button id="wtc-refresh-positions" type="button">Refresh sheet</button></div>
 <div id="wtc-position-status" class="wtc-note" role="status" style="margin-top:9px">Checking connection…</div>
 <form id="wtc-position-login" class="wtc-login" hidden><label class="wtc-note" for="wtc-position-password">Private position password</label><input id="wtc-position-password" type="password" autocomplete="current-password" minlength="16" required/><button type="submit">Unlock positions</button></form>
-<div id="wtc-position-content"></div>
+<details class="wtc-ledger" id="wtc-ledger"><summary>Ledger detail</summary><div id="wtc-position-content"></div></details>
 <div id="wtc-position-footer" class="wtc-note" style="margin-top:10px"></div>
 `;
 const fallback=document.querySelector(".quoteHero");
@@ -76,7 +78,7 @@ function paint(){
    warning.textContent="RECONCILE · "+record.warnings.join(" ");
    target.append(warning);
  }
- $("wtc-position-footer").textContent=syncFailed?"Previous data only — verify in brokerage; do not trade from this snapshot.":"Not live option marks · no orders placed.";
+ $("wtc-position-footer").textContent=syncFailed?"Prior snapshot · verify broker":"No orders placed";
 }
 async function load(){
  // Retain the previous snapshot in memory while reloading; never claim it is fresh if reload fails.
@@ -87,7 +89,7 @@ async function load(){
    const data=await res.json().catch(()=>({error:"Server returned an invalid response"}));
    if(res.status===401){
      snapshot=null;syncFailed=false;window.dispatchEvent(new CustomEvent("wtc:positions",{detail:null}));$("wtc-position-login").hidden=false;
-     setStatus("Locked — enter password.");paint();return;
+     $("wtc-ledger").open=false;setStatus("Locked — enter password.");paint();return;
    }
    if(!res.ok)throw new Error(data.error||"Unable to read spreadsheet");
    $("wtc-position-login").hidden=true;
