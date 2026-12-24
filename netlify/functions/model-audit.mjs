@@ -2,8 +2,8 @@
 // Never issues orders, never exposes secrets or full vendor time-series to browsers.
 // This is a provisional diagnostic, NOT a confirmed signal source.
 import { ema, kingWeekly, hybrid, centurionDaily } from "../../lib/engine.mjs";
-import { mergeVerifiedClose } from "../../lib/strict-close-overlay.mjs";
-import { lastCompletedNYSESession } from "../../lib/nyse-session-calendar.mjs";
+import { mergeVerifiedClose, mergeConcordantOneDayClose } from "../../lib/strict-close-overlay.mjs";
+import { lastCompletedNYSESession, previousNYSESession } from "../../lib/nyse-session-calendar.mjs";
 
 const symbols=["QQQ","HYG","LQD","QQEW","XLU","SPY","^VIX","^VIX3M"];
 const codeOf=s=>s.replace("^","");
@@ -14,7 +14,7 @@ const utcDate=s=>new Date(s*1000).toISOString().slice(0,10);
 
 async function chart(symbol,completedThrough){
  const url="https://query1.finance.yahoo.com/v8/finance/chart/"+encodeURIComponent(symbol)+"?period1="+epoch+"&period2="+(Math.floor(Date.now()/1000)+86400)+"&interval=1d&events=div%2Csplits";
- let r,lastError,candidate;
+ let r,lastError,candidate,recoveryMethod="long_chart";
  for(const host of ["query1.finance.yahoo.com","query2.finance.yahoo.com"]){
   try {
    r=await fetch(url.replace("query1.finance.yahoo.com",host),{headers:{"user-agent":"Mozilla/5.0 StrategySignals/1.0","accept":"application/json"},signal:AbortSignal.timeout(3500)});
@@ -42,7 +42,7 @@ async function chart(symbol,completedThrough){
     if(!res.ok)continue;
     const short=(await res.json())?.chart?.result?.[0],long=candidate.payload.chart.result[0];
     const ok=mergeVerifiedClose(candidate.payload.chart.result[0],short,completedThrough);
-    if(ok){candidate.latest=completedThrough;break;}
+    if(ok){candidate.latest=completedThrough;recoveryMethod="short_overlap";break;}
    }catch{}
   }
  }
@@ -59,10 +59,32 @@ async function chart(symbol,completedThrough){
     if(!res.ok)continue;
     const short=(await res.json())?.chart?.result?.[0];
     if(mergeVerifiedClose(candidate.payload.chart.result[0],short,completedThrough)){
-      candidate.latest=completedThrough;break;
+      candidate.latest=completedThrough;recoveryMethod="monthly_overlap";break;
     }
    }catch{}
   }
+ }
+ // Yahoo 2d/5d/1mo sometimes include the correct date with NULL raw/adjusted
+ // ETF closes, while range=1d returns both. Require agreement across both
+ // Yahoo hosts, exact symbol/date and last valid LONG close immediately prior.
+ if(candidate.latest<completedThrough && candidate.latest===previousNYSESession(completedThrough)){
+  const oneDay=async host=>{
+   const u="https://"+host+"/v8/finance/chart/"+encodeURIComponent(symbol)+
+     "?range=1d&interval=1d&events=div%2Csplits&includePrePost=false";
+   const res=await fetch(u,{headers:{"user-agent":"Mozilla/5.0 StrategySignals/1.0","accept":"application/json","cache-control":"no-cache"},
+     signal:AbortSignal.timeout(3000)});
+   if(!res.ok)throw Error("short_daily_http_"+res.status);
+   return (await res.json())?.chart?.result?.[0]??null;
+  };
+  try{
+   const [one,two]=await Promise.all([
+     oneDay("query1.finance.yahoo.com"),oneDay("query2.finance.yahoo.com")
+   ]);
+   if(mergeConcordantOneDayClose(candidate.payload.chart.result[0],one,two,
+      {symbol,needed:completedThrough,previous:candidate.latest})){
+     candidate.latest=completedThrough;recoveryMethod="verified_single_day_two_hosts";
+   }
+  }catch{}
  }
  const data=candidate.payload?.chart?.result?.[0];
  if(!Array.isArray(data?.timestamp)||!Array.isArray(data?.indicators?.quote?.[0]?.close))throw Error("invalid_data");
@@ -79,7 +101,7 @@ async function chart(symbol,completedThrough){
  const dates=[...m.keys()].sort();
  const last=dates.at(-1),first=dates[0];
  return {symbol,count:dates.length,missingOrBad:invalid,excludedOpenSession,start:first,end:last,lastRaw:m.get(last)?.raw,lastAdj:m.get(last)?.adj,
-  splitEvents:Object.keys(data.events?.splits??{}).length,series:m};
+  splitEvents:Object.keys(data.events?.splits??{}).length,recoveryMethod,series:m};
 }
 function weeklyCloses(qqq){
  const weeks=new Map();
@@ -112,7 +134,7 @@ function diagnostics(series,lastCompleted){
  for(const s of symbols){
   const sym=series[s];if(!sym){gaps[s]="missing_source";continue}
   const last120=closeDates.slice(-120),missed=last120.filter(d=>!sym.series.has(d)).length;
-  gaps[s]={count:sym.count,start:sym.start,end:sym.end,last120Missing:missed,invalid:sym.missingOrBad,excludedOpenSession:sym.excludedOpenSession};
+  gaps[s]={count:sym.count,start:sym.start,end:sym.end,last120Missing:missed,invalid:sym.missingOrBad,excludedOpenSession:sym.excludedOpenSession,recoveryMethod:sym.recoveryMethod};
  }
  const week=weeklyCloses(q).filter(x=>{
    const end=new Date(x.date+"T00:00:00Z");
