@@ -1,7 +1,7 @@
 // Temporary diagnostic: validates latest Yahoo chart daily prices without storing
 // account data, secrets, or publishing trading signals.
 const symbols=["QQQ","SPY","HYG","LQD","QQEW","XLU","^VIX","^VIX3M"];
-const ranges=["5d","1mo"];
+const ranges=["1d","2d","5d","1mo"];
 const utcDay=(ts)=>new Date(ts*1000).toISOString().slice(0,10);
 async function check(symbol,range,host){
  const u="https://"+host+"/v8/finance/chart/"+encodeURIComponent(symbol)+"?interval=1d&range="+range+"&events=div%2Csplits&includePrePost=false";
@@ -17,7 +17,12 @@ async function check(symbol,range,host){
      adjusted:typeof adjusted[k]==="number"&&adjusted[k]>0,
      volume:typeof volume[k]==="number"&&volume[k]>0};
   });
-  return {symbol,host,range,status:r.status,count:times.length,tail};
+  const meta=d?.meta||{};
+  return {symbol,host,range,status:r.status,count:times.length,tail,
+   metaDate:typeof meta.regularMarketTime==="number"?utcDay(meta.regularMarketTime):null,
+   metaPrice:typeof meta.regularMarketPrice==="number"&&meta.regularMarketPrice>0,
+   metaPrevious:typeof meta.previousClose==="number"&&meta.previousClose>0};
+
  }catch(e){return {symbol,host,range,error:e?.name||"provider_error"}}
 }
 for(const symbol of symbols){
