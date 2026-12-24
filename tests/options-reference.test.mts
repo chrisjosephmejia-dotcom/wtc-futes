@@ -58,7 +58,15 @@ test("Cash-close reference accepts a timestamped completed-session candle but no
  const close=classifyPrice({source:"1-minute candle",time:at("2026-12-24T17:59:00Z"),price:740},now);
  assert.equal(close.reference,true);
  assert.equal(classifyPrice({source:"tastytrade",time:at("2026-12-24T16:01:00Z"),price:740},now).reference,false);
- assert.equal(classifyPrice({source:"tastytrade",time:at("2026-12-24T20:01:00Z"),price:740},now).reference,false);
+ assert.equal(classifyPrice({source:"tastytrade",time:at("2026-12-24T20:01:00Z"),price:740},now).reference,true);
+ assert.equal(classifyPrice({source:"yahoo",time:at("2026-12-24T20:01:00Z"),price:740},now).reference,false);
+});
+test("Last post-close tastytrade mark remains reference-only and does not become live",()=>{
+ const now=at("2026-12-24T20:16:00Z");
+ const q=classifyPrice({source:"tastytrade",time:at("2026-12-24T20:15:00Z"),price:739.73},now);
+ assert.equal(q.live,false);
+ assert.equal(q.reference,true);
+ assert.equal(q.asOf,"2026-12-24");
 });
 test("Christmas holiday and weekend preserve latest completed Dec 24 early session",()=>{
  const now=at("2026-12-27T21:00:00Z");
