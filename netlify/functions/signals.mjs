@@ -79,7 +79,20 @@ export default async function handler(req,context){
     ["QLD","TREASURY_BILL_ETF"].includes(cent.provisionalTarget)&&
     cent.provisionalTarget===(cent.provisionalRegime==="ON"?"QLD":"TREASURY_BILL_ETF")
   );
+  const expected=report.lastCompletedSession??null;
+  const missing=Object.entries(report.sources??{}).filter(([symbol,src])=>
+    src?.end!==expected||Number(src?.last120Missing)>0).map(([symbol])=>symbol);
+  const sourceErrors=(report.sourceErrors??report.errors??[]).map(x=>x.symbol).filter(Boolean);
+  const diagnostics={
+    expectedSession:expected,
+    evaluatedSession:report.asOf??null,
+    delayedSymbols:[...new Set([...missing,...sourceErrors])].slice(0,10),
+    checkedAt:new Date().toISOString(),
+    source:"Yahoo end-of-day daily histories",
+    liveTastytradeRequired:false
+  };
   return respond(await withHistory({
+   diagnostics,
    verified:verified&&centurionVerified,
    status:verified&&centurionVerified?"both_systems_active":verified?"hybrid_active_centurion_review":"research_validation_pending",
    asOf:report.asOf??null,readOnly:true,dataDelayed:report.asOf!==report.lastCompletedSession,expectedSession:report.lastCompletedSession,
@@ -124,6 +137,7 @@ export default async function handler(req,context){
   console.warn("signal_audit_failed",e?.name,e?.message?.slice(0,150));
   return respond(await withHistory({
    verified:false,status:"source_temporarily_unavailable",asOf:null,readOnly:true,
+   diagnostics:{checkedAt:new Date().toISOString(),reason:"provider_unavailable",liveTastytradeRequired:false},
    hybrid:{verified:false,reason:"Daily historical data could not be validated"},
    centurion:{verified:false,reason:"Daily factors or checkpoint history could not be validated"}
   },context),503);
