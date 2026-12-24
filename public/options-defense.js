@@ -50,6 +50,7 @@ const css=document.createElement("style");css.textContent=[
 ".wd-value{border:1px solid #30546a;background:#10283a;border-radius:9px;padding:9px}",
 ".wd-value-label{font-size:10px;color:#9ecce0;text-transform:uppercase}",
 ".wd-value-price{font-weight:900;color:#eaf7ff;font-size:18px;margin-top:3px}",
+".wd-value-footnote{display:block;font-size:10px;color:#a9c6da;margin-top:4px}",
 ".wd-dividend-risk{font-size:12px;color:#ffd45a;margin:8px 0}",
 ".wd-fund-details{font-size:12px;color:#a3b3c8;margin:6px 0}",
 ".wd-exdiv{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;margin:0 0 7px;padding:8px 10px;border:1px solid #304759;background:#0d1b2c;border-radius:9px}",
@@ -239,19 +240,24 @@ function render(){
    }
    if(leg){
      const values=el("div","wd-values");
-     const item=(label,val)=>{
+     const item=(label,val,footnote="")=>{
        const box=el("div","wd-value");
        box.append(el("div","wd-value-label",label));
        box.append(el("div","wd-value-price",val));
+       if(footnote)box.append(el("span","wd-value-footnote",footnote));
        values.append(box);
      };
      const intrinsic=valuationFresh?valuation.intrinsic:
        (p.data?Math.max(0,p.data.price-Number(leg.strike)):null);
      const formatted=n=>Number.isFinite(n)?"$"+Number(n).toFixed(2):"—";
-     item("Intrinsic"+(!p.valid?" · ref":""),formatted(intrinsic));
-     item(valuationYahoo?"Extrinsic · est":"Extrinsic · mid",
+     item("Intrinsic"+(!p.valid?" · ref":""),formatted(intrinsic),
+       Number.isFinite(intrinsic)&&intrinsic===0?"OTM · no intrinsic":"");
+     const hasOptionMark=valuationFresh||valuationYahoo;
+     item(hasOptionMark?(valuationYahoo?"Extrinsic · delayed":"Extrinsic · mid"):"Extrinsic · current",
        valuationFresh?formatted(valuation.extrinsicMid):
-       valuationYahoo?"≈"+formatted(valuation.extrinsicMid):"—");
+       valuationYahoo?"≈"+formatted(valuation.extrinsicMid):"—",
+       !hasOptionMark&&Number.isFinite(Number(leg.entryPrice))&&Number(leg.entryPrice)>0?
+         "Entry credit "+formatted(leg.entryPrice)+" · not current":"");
      item(valuationYahoo?"Ask · delayed":"Buyback ask",
        valuationFresh?formatted(valuation.optionAsk):
        valuationYahoo?"≈"+formatted(valuation.optionAsk):"—");
