@@ -59,7 +59,7 @@ export async function yahooEquityQuote(ticker:string){
  const u=await chart(ticker,"1m","5d");
  const last=u.bars.at(-1)!;
  const metaTime=num(u.meta?.regularMarketTime),metaPrice=ym(u.meta?.regularMarketPrice);
- const liveCandidate=metaPrice!==null&&metaTime!==null&&metaTime>last.t?
+ const liveCandidate=metaPrice!==null&&metaTime!==null&&metaTime>=last.t?
   {time:metaTime,price:metaPrice}:{time:last.t,price:last.c};
  if(Date.now()-liveCandidate.time*1000>4*86400000||liveCandidate.time*1000>Date.now()+60000)
   throw new Error("yahoo_chart_stale");
