@@ -37,9 +37,9 @@ export function parseChart(data:any,ticker:YahooSymbol,interval:"1m"|"1d"):{
  if(interval==="1d"&&dedup.length<220)return null;
  return {bars:dedup,meta:c.meta};
 }
-async function chart(ticker:YahooSymbol,interval:"1m"|"1d",range:"5d"|"2y",includeExtended=false){
+async function chart(ticker:YahooSymbol,interval:"1m"|"1d",range:"5d"|"2y",includeExtended=false,hostOverride:string|null=null){
  let last:unknown;
- for(const host of endpoints){
+ for(const host of hostOverride?[hostOverride]:endpoints){
   try{
    const u=new URL("https://"+host+"/v8/finance/chart/"+ticker);
    u.searchParams.set("interval",interval);
@@ -49,7 +49,7 @@ async function chart(ticker:YahooSymbol,interval:"1m"|"1d",range:"5d"|"2y",inclu
    const res=await fetch(u,{headers:commonHeaders,signal:AbortSignal.timeout(5000)});
    if(!res.ok)throw new Error("yahoo_chart_http_"+res.status);
    const b=parseChart(await res.json(),ticker,interval);
-   if(b)return b;
+   if(b)return {...b,host};
    last=new Error("yahoo_chart_invalid");
   }catch(e){last=e;}
  }
@@ -77,18 +77,20 @@ function periodAt(seconds:number):"PREMARKET"|"AFTER_HOURS"|"REGULAR"|"CLOSED"{
 /** Prefer timestamped Yahoo pre/post metadata, then nonzero-volume 1m candles. */
 export function yahooExtendedFromChart(data:{
  bars:YahooBar[];meta:any
-},nowMs=Date.now()):YahooExtended|null{
+},nowMs=Date.now(),allowZeroVolume=false):YahooExtended|null{
  const options:{time:number;price:number;session:"PREMARKET"|"AFTER_HOURS"}[]=[];
  for(const [session,key] of [["PREMARKET","preMarket"],["AFTER_HOURS","postMarket"]] as const){
   const time=num(data.meta?.[key+"Time"]),price=ym(data.meta?.[key+"Price"]);
   if(time!==null&&price!==null&&periodAt(time)===session)
    options.push({time,price,session});
  }
- // Yahoo may omit preMarketPrice/postMarketPrice from chart metadata. Intraday
- // volume-qualified pre/post candles can still supply an indicative last print.
+ // Yahoo may omit preMarketPrice/postMarketPrice from chart metadata. Zero
+ // volume is common in pre/post bars; such candles require TWO agreeing hosts
+ // before callers may display them as indicative reference prices.
  for(let i=data.bars.length-1;i>=0&&i>=data.bars.length-120;i--){
   const bar=data.bars[i],session=periodAt(bar.t);
-  if((session==="PREMARKET"||session==="AFTER_HOURS")&&bar.v>0)
+  if((session==="PREMARKET"||session==="AFTER_HOURS")&&
+     (bar.v>0||(allowZeroVolume&&data.meta?.hasPrePostMarketData===true)))
    options.push({time:bar.t,price:bar.c,session});
  }
  options.sort((a,b)=>b.time-a.time);
@@ -123,7 +125,23 @@ export async function yahooEquityQuote(ticker:string){
    lastRegular?{time:lastRegular.t,price:lastRegular.c}:null;
  if(!regular||Date.now()-regular.time*1000>4*86400000||
     regular.time*1000>Date.now()+60000)throw new Error("yahoo_regular_quote_stale");
- const extended=yahooExtendedFromChart(u);
+ let extended=yahooExtendedFromChart(u);
+ const tentative=yahooExtendedFromChart(u,Date.now(),true);
+ if(tentative&&(!extended||Date.parse(tentative.updatedAt)>Date.parse(extended.updatedAt))){
+   // Both public Yahoo chart hosts must report the same zero-volume price/time.
+   // A lone zero-volume candle is not independently sufficient for a preview.
+   try{
+     const otherHost=endpoints.find(host=>host!==u.host);
+     if(otherHost){
+       const other=await chart(ticker,"1m","5d",true,otherHost);
+       const confirmation=yahooExtendedFromChart(other,Date.now(),true);
+       if(confirmation&&confirmation.session===tentative.session&&
+          confirmation.updatedAt===tentative.updatedAt&&
+          Math.abs(confirmation.price-tentative.price)<=0.011)
+         extended=tentative;
+     }
+   }catch{}
+ }
  return {ok:true,source:"yahoo",feed:"Yahoo equity chart · extended-hour backup",ticker,
    updatedAt:new Date(regular.time*1000).toISOString(),
    receivedAt:new Date().toISOString(),
