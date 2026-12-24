@@ -2,6 +2,7 @@
 // Never issues orders, never exposes secrets or full vendor time-series to browsers.
 // This is a provisional diagnostic, NOT a confirmed signal source.
 import { ema, kingWeekly, hybrid, centurionDaily } from "../../lib/engine.mjs";
+import { mergeVerifiedClose } from "../../lib/strict-close-overlay.mjs";
 
 const symbols=["QQQ","HYG","LQD","QQEW","XLU","SPY","^VIX","^VIX3M"];
 const codeOf=s=>s.replace("^","");
@@ -47,15 +48,26 @@ async function chart(symbol,completedThrough){
     const res=await fetch(shortUrl,{headers:{"user-agent":"Mozilla/5.0 StrategySignals/1.0","accept":"application/json","cache-control":"no-cache"},signal:AbortSignal.timeout(2500)});
     if(!res.ok)continue;
     const short=(await res.json())?.chart?.result?.[0],long=candidate.payload.chart.result[0];
-    const a=short?.indicators?.quote?.[0]?.close,b=short?.indicators?.adjclose?.[0]?.adjclose;
-    const lr=long.indicators.quote[0].close,la=long.indicators.adjclose?.[0]?.adjclose;
-    if(!Array.isArray(short?.timestamp)||!Array.isArray(a)||!Array.isArray(b)||!Array.isArray(la))continue;
-    const overlap=new Map(long.timestamp.map((t,i)=>[utcDate(t),i]));
-    const matches=short.timestamp.map((t,i)=>({i,j:overlap.get(utcDate(t))})).filter(x=>x.j!==undefined&&Number.isFinite(a[x.i])&&Number.isFinite(b[x.i])&&Number.isFinite(lr[x.j])&&Number.isFinite(la[x.j]));
-    if(matches.length<3||!matches.every(({i,j})=>Math.abs(a[i]-lr[j])<0.011&&Math.abs(b[i]-la[j])<0.011))continue;
-    const i=short.timestamp.findIndex((t,i)=>utcDate(t)===completedThrough&&Number.isFinite(a[i])&&a[i]>0&&Number.isFinite(b[i])&&b[i]>0);
-    if(i<0)continue;
-    long.timestamp.push(short.timestamp[i]);lr.push(a[i]);la.push(b[i]);candidate.latest=completedThrough;break;
+    const ok=mergeVerifiedClose(candidate.payload.chart.result[0],short,completedThrough);
+    if(ok){candidate.latest=completedThrough;break;}
+   }catch{}
+  }
+ }
+ // Yahoo's long-period and period1/period2 chart endpoints sometimes lag
+ // behind a freshly completed close. Try the independently keyed 1-month
+ // range endpoint, keeping the exact SAME overlap and adjustment checks.
+ if(candidate.latest<completedThrough){
+  for(const host of ["query2.finance.yahoo.com","query1.finance.yahoo.com"]){
+   try {
+    const u="https://"+host+"/v8/finance/chart/"+encodeURIComponent(symbol)+
+      "?range=1mo&interval=1d&events=div%2Csplits&includePrePost=false";
+    const res=await fetch(u,{headers:{"user-agent":"Mozilla/5.0 StrategySignals/1.0","accept":"application/json","cache-control":"no-cache"},
+      signal:AbortSignal.timeout(2700)});
+    if(!res.ok)continue;
+    const short=(await res.json())?.chart?.result?.[0];
+    if(mergeVerifiedClose(candidate.payload.chart.result[0],short,completedThrough)){
+      candidate.latest=completedThrough;break;
+    }
    }catch{}
   }
  }
