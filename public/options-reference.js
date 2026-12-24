@@ -11,6 +11,7 @@ const closed=new Set([
  "2028-01-17","2028-02-21","2028-04-14","2028-05-29","2028-06-19",
  "2028-07-04","2028-09-04","2028-11-23","2028-12-25"
 ]);
+const closeSources=new Set(["yahoo","tastytrade","1-minute candle"]);
 const early=new Set([
  "2026-11-27","2026-12-24","2027-11-26","2028-07-03","2028-11-24"
 ]);
@@ -52,7 +53,7 @@ function classifyPrice(data,nowMs=Date.now()){
  const open=cashSessionOpen(nowMs);
  const live=Boolean(validTime&&validPrice&&open&&age<=300000);
  const completed=latestCompletedSession(nowMs),quoteClock=validTime?ct(time):null;
- const lastClose=Boolean(data?.source==="yahoo"&&!open&&validTime&&validPrice&&
+ const lastClose=Boolean(closeSources.has(data?.source)&&!open&&validTime&&validPrice&&
    age<=4*86400000&&completed&&quoteClock?.date===completed.date&&
    quoteClock.minute>=completed.closeMinute-45&&
    quoteClock.minute<=completed.closeMinute+30);
