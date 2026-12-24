@@ -36,6 +36,30 @@ test("After Christmas Eve early close, only its completed session can drive refe
  assert.equal(classifyPrice(yahoo("2026-12-23T21:00:00Z"),now).reference,false);
  assert.equal(classifyPrice(yahoo("2026-12-24T17:59:00Z"),now).reference,true);
 });
+test("Christmas Eve after close: broker-marked SPY reference restores non-executable urgency",()=>{
+ const now=at("2026-12-24T20:02:00Z");
+ const r=classifyPrice({source:"tastytrade",time:at("2026-12-24T18:15:00Z"),price:739.93},now);
+ assert.equal(r.live,false);
+ assert.equal(r.reference,true);
+ assert.equal(r.asOf,"2026-12-24");
+ const x=evaluate({ticker:"SPY",state:"DEFENSE",todayChicago:"2026-12-24",
+   price:739.93,priceValid:r.reference,
+   position:{strike:744,expiration:"2027-04-30",contracts:4,entryPrice:29.16},
+   campaign:{active:true,rollCount:2,cashBeforeOutstandingBuyback:1380}
+ });
+ assert.equal(x.dte,127);
+ assert.equal(x.urgencyLevel,1);
+ assert.equal(x.status,"HOLD / MONITOR");
+ assert.equal(x.nextLevel?.price,749.58);
+ assert.equal(x.nextLevel?.priceLevel,2);
+});
+test("Cash-close reference accepts a timestamped completed-session candle but not an old intraday quote",()=>{
+ const now=at("2026-12-24T20:02:00Z");
+ const close=classifyPrice({source:"1-minute candle",time:at("2026-12-24T17:59:00Z"),price:740},now);
+ assert.equal(close.reference,true);
+ assert.equal(classifyPrice({source:"tastytrade",time:at("2026-12-24T16:01:00Z"),price:740},now).reference,false);
+ assert.equal(classifyPrice({source:"tastytrade",time:at("2026-12-24T20:01:00Z"),price:740},now).reference,false);
+});
 test("Christmas holiday and weekend preserve latest completed Dec 24 early session",()=>{
  const now=at("2026-12-27T21:00:00Z");
  assert.equal(latestCompletedSession(now).date,"2026-12-24");
@@ -57,7 +81,7 @@ test("Stale, mid-session or mismatched source closes cannot qualify for referenc
  const now=at("2026-12-24T13:01:00Z");
  assert.equal(classifyPrice(yahoo("2026-12-22T21:00:00Z"),now).reference,false);
  assert.equal(classifyPrice(yahoo("2026-12-23T15:00:00Z"),now).reference,false);
- assert.equal(classifyPrice({...yahoo("2026-12-23T21:00:00Z"),source:"tastytrade"},now).reference,false);
+ assert.equal(classifyPrice({...yahoo("2026-12-23T21:00:00Z"),source:"unverified"},now).reference,false);
  assert.equal(classifyPrice({...yahoo("2026-12-23T21:00:00Z"),price:null},now).reference,false);
  assert.equal(classifyPrice(yahoo("2026-12-23T21:00:00Z"),at("2026-12-29T13:01:00Z")).reference,false);
 });
@@ -65,10 +89,12 @@ test("UI distinguishes reference-only planning from live trade guidance",()=>{
  const defense=read("options-defense.js"),html=read("index.html");
  assert.ok(html.indexOf('/options-reference.js')<html.indexOf('/options-defense.js'));
  assert.match(defense,/priceValid:p\.valid\|\|usingReference/);
- assert.match(defense,/NEXT MOVE · YAHOO CLOSE REF/);
+assert.match(defense,/const chosen=classified\.find\(x=>x\.qualified\.live\)\|\|classified\.find\(x=>x\.qualified\.reference\)/);
+
+ assert.match(defense,/NEXT MOVE · MARKET CLOSE REF/);
  assert.match(defense,/Reference only · verify broker before trading/);
  assert.match(defense,/mode="DATA CHECK"/);
- assert.match(defense,/Yahoo close · /);
+ assert.match(defense,/Market-close reference/);
 });
 
 const ext=(time,price,session="PREMARKET")=>({
@@ -123,5 +149,5 @@ test("UI keeps the official close Next Move and the extended-hours preview indep
  assert.match(defense,/YAHOO PREVIEW/);
  assert.match(defense,/preview\.urgencyLevel/);
  assert.match(defense,/Preview only · no live option quote/);
- assert.match(defense,/NEXT MOVE · YAHOO CLOSE REF/);
+ assert.match(defense,/NEXT MOVE · MARKET CLOSE REF/);
 });
