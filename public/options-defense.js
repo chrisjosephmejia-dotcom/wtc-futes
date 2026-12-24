@@ -14,12 +14,13 @@ const css=document.createElement("style");css.textContent=[
 ".wd-metric{border:1px solid #28374e;background:#0b1321;border-radius:11px;padding:9px}",
 ".wd-metric label{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#95a5b9}",
 ".wd-metric strong{display:block;font-size:18px;margin-top:5px;overflow-wrap:anywhere}",
-".wd-campaign{border:1px solid #293a52;background:#0b1322;padding:11px;border-radius:12px;margin-top:9px}",
+".wd-campaign{border:1px solid #293a52;background:#0b1322;padding:8px 11px;border-radius:12px;margin-top:8px}",
+".wd-campaign>summary{cursor:pointer;color:#b0dafa;font-weight:800;font-size:12px}",
 ".wd-campaign h3{font-size:14px;margin:0 0 8px}",
 ".wd-line{display:flex;justify-content:space-between;gap:10px;font-size:12px;margin:7px 0}",
 ".wd-line span{color:#a3b3c8}",".wd-campaign summary{font-size:12px;color:#67d5ff;cursor:pointer}",
 ".wd-leg{font-size:11px;color:#a3b3c8;margin:4px 0}",
-".wd-advice{border:1px solid #376075;border-radius:12px;background:#0b2131;padding:11px;margin:9px 0}",
+".wd-advice{border:1px solid #376075;border-radius:12px;background:#0b2131;padding:10px;margin:8px 0}",
 ".wd-advice-title{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:#90b8d5}",
 ".wd-advice-action{font-size:19px;font-weight:900;margin:5px 0;color:#edf5ff}",
 ".wd-advice p{color:#bbcad9;font-size:12px;line-height:1.6;margin:7px 0}",
@@ -39,6 +40,7 @@ const css=document.createElement("style");css.textContent=[
 ".wd-targets{display:flex;flex-wrap:wrap;gap:7px 16px}",
 ".wd-targets .wd-line{gap:6px;flex-wrap:wrap;margin:0}",
 ".wd-next-level{margin:7px 0 9px;padding:8px 10px;border:1px solid #47718a;border-radius:9px;background:#10283a}",
+".wd-reference-note{color:#a9c6da;font-size:11px;margin:5px 0}",
 ".wd-ext-watch{margin-top:12px;padding:10px;border:1px solid #4b6884;border-radius:10px;background:#102335}",
 ".wd-ext-watch strong{color:#e7f5ff;font-size:15px}",
 ".wd-ext-watch .wd-small{margin:5px 0}",
@@ -81,13 +83,15 @@ function getPrice(t){
 function line(box,label,val){const x=el("div","wd-line");x.append(el("span","",label),el("strong","",val));box.append(x)}
 function metric(box,label,val){const x=el("div","wd-metric");x.append(el("label","",label),el("strong","",val));box.append(x)}
 function showCampaign(c){
- const box=el("div","wd-campaign");
- box.append(el("h3","",c.active?"Rolling campaign":"Past rolling campaign"));
- box.append(el("p","wd-compact",c.rollCount+" rolls · "+c.started+" · Rows "+c.sourceRows.join(", ")));
+ const box=el("details","wd-campaign");
+ box.append(el("summary","",c.active
+   ?"Campaign · "+c.rollCount+" roll"+(c.rollCount===1?"":"s")+" · "+money(c.cashBeforeOutstandingBuyback)+" cash before BTC"
+   :"Past campaign · "+c.rollCount+" rolls"));
+ box.append(el("p","wd-compact",c.started+" · Rows "+c.sourceRows.join(", ")));
  if(c.active){
   line(box,"Cash before open-call BTC",money(c.cashBeforeOutstandingBuyback));
   line(box,"Closed-leg P&L",money(c.realizedCompletedLegs));
-  box.append(el("p","wd-warn","Open call still outstanding; not net profit."));
+  box.append(el("p","wd-compact","Open call outstanding; cash is not net profit."));
  }else line(box,"Net option P&L",money(c.netRealizedIfCompleted));
  const detail=el("details","wd-why");
  detail.append(el("summary","","Campaign breakdown"));
@@ -140,7 +144,7 @@ function render(){
  badge.textContent=mode+(usingReference&&mode!=="DATA CHECK"&&mode!=="RECONCILE"?" · REF":"");
  badge.className="wd-badge "+(mode==="DEFENSE"?"defense":mode==="STRIKE WATCH"||mode==="RECONCILE"?"watch":mode==="NORMAL"?"normal":"");
  intro.textContent=usingReference&&mode!=="DATA CHECK"&&mode!=="RECONCILE"
-   ?"Yahoo "+p.asOf+" closing reference · defensive levels are for planning only."
+   ?"Yahoo close · "+p.asOf+" · reference only"
    :reason;
  const m=el("div","wd-metrics");metric(m,"Calls",opened.length?opened.map(x=>x.contracts).join("+"):"0");
  metric(m,"Strike",leg?"$"+Number(leg.strike).toFixed(2):"—");
@@ -148,7 +152,7 @@ function render(){
  if(p.extendedAvailable)metric(m,(p.extended.session==="PREMARKET"?"Premarket":"After-hours")+" · Yahoo",
    "≈$"+Number(p.extended.price).toFixed(2));
  if(p.data?.source==="yahoo")
-   m.append(el("p","wd-compact","Yahoo backup · reference price. Option quotes delayed ≥15m."));
+   m.append(el("p","wd-reference-note","Yahoo reference · options delayed ≥15m"));
  panel.append(m);
  // Decision support uses only recorded positions, underlying price, and conditional thresholds.
  // Never equate the short stock-price distance with an executable option mark.
@@ -170,8 +174,8 @@ function render(){
  if(suggested){
    const advice=el("div","wd-advice");
    advice.append(el("div","wd-advice-title",usingReference?"NEXT MOVE · YAHOO CLOSE REF":"NEXT MOVE"));
-   if(usingReference)advice.append(el("p","wd-warn",
-     "As of "+p.asOf+" cash close · Level and price thresholds are estimates from the last completed session. Not a live roll/close recommendation. Verify current stock, option ask and brokerage before acting."));
+   if(usingReference)advice.append(el("p","wd-reference-note",
+     "Reference only · verify broker before trading"));
    if(Number.isInteger(suggested.urgencyLevel)&&suggested.urgencyLevel>=1&&suggested.urgencyLevel<=3)
      advice.append(el("div","wd-urgency wd-urgency-level-"+suggested.urgencyLevel,"LEVEL "+suggested.urgencyLevel));
    advice.append(el("div","wd-advice-action",suggested.status));
@@ -179,8 +183,7 @@ function render(){
      const pieces=[suggested.dte+" DTE"];
      if(Number.isFinite(suggested.depthITMPct))
        pieces.push(suggested.depthITMPct>0?suggested.depthITMPct.toFixed(2)+"% ITM":"OTM/ATM");
-     if(suggested.urgencyCriteria?.length)
-       pieces.push(suggested.urgencyCriteria[0]);
+     // Detailed urgency criteria remain under the expandable checklist.
      advice.append(el("p","wd-compact",pieces.join(" · ")));
    }
    if(suggested.nextLevel&&leg){
@@ -218,8 +221,7 @@ function render(){
        b.append(el("strong","","≈$"+p.extended.price.toFixed(2)+" · LEVEL "+preview.urgencyLevel));
        b.append(el("p","wd-small",preview.status+
          (preview.nextLevel?.price?" · Next level ≥ $"+preview.nextLevel.price.toFixed(2):"")));
-       b.append(el("p","wd-warn",
-         "Indicative extended-hours movement, not a live option mark or roll instruction. Verify after the market opens."));
+       b.append(el("p","wd-reference-note","Preview only · no live option quote"));
        advice.append(b);
      }
    }
@@ -258,8 +260,7 @@ function render(){
        advice.append(strip);
      }
      if(valuationYahoo){
-       advice.append(el("p","wd-warn",
-         "Yahoo options ≥15m delayed · quote time unknown · indicative only. Verify before rolling."));
+       advice.append(el("p","wd-reference-note","Yahoo option estimate · ≥15m delayed"));
      }
      if(valuationFresh){
        const fund=valuation.assignmentSignal;
@@ -297,8 +298,8 @@ function render(){
          }
          advice.append(context);
        }
-       if(!valuationYahoo)advice.append(el("p","wd-compact",
-         "Extrinsic unavailable — delayed option quote missing or unverified."));
+       if(!valuationYahoo)advice.append(el("p","wd-reference-note",
+         "Option quote unavailable"));
      }
    }
    if(suggested.targets&&leg){
@@ -308,12 +309,13 @@ function render(){
      if(suggested.targets.leg70Ask!==null)
        line(targets,"70% BTC ≤","$"+suggested.targets.leg70Ask.toFixed(2));
      advice.append(targets);
-     advice.append(el("p","wd-compact","Targets / share · not live quotes · fees excluded"));
+     advice.append(el("p","wd-reference-note","BTC targets/share · not live quotes"));
    }
    if(suggested.reason||suggested.conditions?.length){
      const why=el("details","wd-why");
-     why.append(el("summary","","Why / what to check"));
+     why.append(el("summary","","Details / trade checklist"));
      if(suggested.reason)why.append(el("p","",suggested.reason));
+     if(suggested.urgencyCriteria?.length)why.append(el("p","wd-compact",suggested.urgencyCriteria[0]));
      if(suggested.conditions?.length){
        const list=el("ul","");
        for(const condition of suggested.conditions)list.append(el("li","",condition));
@@ -329,10 +331,8 @@ function render(){
    new Date(p.data.time).toLocaleTimeString()+(p.valid?"":" (reference only)"));
  if(leg)text.push("Exp "+leg.expiration);
  panel.append(el("p","wd-small",text.join(" · ")));
- if(opened.length&&usingReference&&mode!=="DATA CHECK"&&mode!=="RECONCILE")
-   panel.append(el("p","wd-warn","Market closed · Yahoo close used for planning only. Refresh before trading."));
- else if(opened.length&&!p.valid)
-   panel.append(el("p","wd-warn","Quote stale — refresh before trading."));
+ if(opened.length&&!p.valid&&!usingReference)
+   panel.append(el("p","wd-warn","Quote stale · refresh"));
  if(history.warnings?.length)panel.append(el("p","wd-warn",history.warnings.slice(0,3).join(" ")));
  if(campaign)panel.append(showCampaign(campaign));
  else if(active.length)for(const x of active.slice(0,2))panel.append(showCampaign(x));
@@ -341,7 +341,7 @@ function render(){
   for(const c of history.recentRollingCampaigns)past.append(showCampaign(c));
   panel.append(past);
  }
- panel.append(el("p","wd-small","Advisory only · Verify option quotes and brokerage positions."));
+
 }
 window.addEventListener("wtc:positions",e=>{sheet=e.detail?.positions?e.detail:null;render()});
 window.addEventListener("wtc:symbol",e=>{if(["SPY","QQQ"].includes(e.detail?.ticker)){selected=e.detail.ticker;render()}});

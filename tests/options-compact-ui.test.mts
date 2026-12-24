@@ -12,7 +12,7 @@ test("action and urgency stay visible, long explanation is opt-in",()=>{
  assert.match(defense,/suggested\.urgencyLevel/);
  assert.match(defense,/suggested\.urgencyCriteria\[0\]/);
  assert.match(defense,/el\("details","wd-why"\)/);
- assert.match(defense,/el\("summary","","Why \/ what to check"\)/);
+ assert.match(defense,/el\("summary","","Details \/ trade checklist"\)/);
  assert.match(defense,/why\.append\(el\("p","",suggested\.reason\)\)/);
  assert.doesNotMatch(defense,/advice\.append\(el\("p","",suggested\.reason\)\)/);
 });
@@ -30,7 +30,7 @@ test("ledger remains explicitly read-only and warns when no position is logged",
  assert.match(sheet,/Read-only · verify broker/);
  assert.match(sheet,/No open call logged · verify broker/);
  assert.match(sheet,/70% BTC/);
- assert.match(sheet,/Not live option marks · no orders placed/);
+ assert.match(sheet,/No orders placed/);
 });
 
 test("next escalation price and calendar condition appear without expanding detail",()=>{
@@ -58,4 +58,22 @@ test("public issuer schedule fallback is displayed even when option quote data i
  assert.match(defense,/if\(exDiv\)/);
  assert.match(defense,/advice\.append\(strip\)/);
  assert.match(defense,/View issuer calendar/);
+});
+
+test("core options info is visible; campaign and detail copy are collapsed by default",()=>{
+ const html=read("../public/index.html");
+ assert.match(defense,/el\("details","wd-campaign"\)/);
+ assert.match(defense,/Campaign · /);
+ assert.match(defense,/Details \/ trade checklist/);
+ assert.match(defense,/BTC targets\/share · not live quotes/);
+ assert.match(defense,/suggested\.nextLevel/);
+ assert.match(defense,/wd-urgency/);
+ assert.match(defense,/wd-exdiv/);
+ assert.match(sheet,/wtc-ledger/);
+ assert.match(sheet,/<summary>Ledger detail<\/summary>/);
+ assert.match(html,/<details class="marketDetails" id="marketDetails">/);
+ assert.match(html,/<details class="marketDetails" id="expiryOutlook">/);
+ assert.match(html,/Market details · Vertex \/ volatility \/ events/);
+ assert.match(html,/<details class="marketFootnote">/);
+ assert.doesNotMatch(defense,/As of "\+p\.asOf\+" cash close · Level and price thresholds/);
 });

@@ -66,9 +66,9 @@ test("UI distinguishes reference-only planning from live trade guidance",()=>{
  assert.ok(html.indexOf('/options-reference.js')<html.indexOf('/options-defense.js'));
  assert.match(defense,/priceValid:p\.valid\|\|usingReference/);
  assert.match(defense,/NEXT MOVE · YAHOO CLOSE REF/);
- assert.match(defense,/not a live roll\/close recommendation/i);
+ assert.match(defense,/Reference only · verify broker before trading/);
  assert.match(defense,/mode="DATA CHECK"/);
- assert.match(defense,/Market closed · Yahoo close used for planning only/);
+ assert.match(defense,/Yahoo close · /);
 });
 
 const ext=(time,price,session="PREMARKET")=>({
@@ -122,6 +122,6 @@ test("UI keeps the official close Next Move and the extended-hours preview indep
  assert.match(defense,/p\.extendedPreview/);
  assert.match(defense,/YAHOO PREVIEW/);
  assert.match(defense,/preview\.urgencyLevel/);
- assert.match(defense,/Indicative extended-hours movement, not a live option mark or roll instruction/);
+ assert.match(defense,/Preview only · no live option quote/);
  assert.match(defense,/NEXT MOVE · YAHOO CLOSE REF/);
 });
