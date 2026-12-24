@@ -6,7 +6,9 @@ async function probe(path,timeoutMs=35000){
   const j=await r.json().catch(()=>({}));
   console.log(JSON.stringify({path,status:r.status,ms:Date.now()-start,ok:j.ok,
     source:j.source??null,stamp:j.updatedAt??null,delay:Boolean(j.delayedFallback),
-    decision:j.decision??null,errorCode:j.code??null,origin:j.source==="yahoo"?"Yahoo":"other"}));
+    decision:j.decision??null,errorCode:j.code??null,origin:j.source==="yahoo"?"Yahoo":"other",
+    regular:j.regular?.price??null,regularAt:j.regular?.updatedAt??null,
+    extended:j.extended?{session:j.extended.session,price:j.extended.price,updatedAt:j.extended.updatedAt}:null}));
  }catch(e){console.log(JSON.stringify({path,error:e?.name??"unknown",ms:Date.now()-start}))}
 }
 await Promise.all([
