@@ -3,6 +3,7 @@
 // This is a provisional diagnostic, NOT a confirmed signal source.
 import { ema, kingWeekly, hybrid, centurionDaily } from "../../lib/engine.mjs";
 import { mergeVerifiedClose } from "../../lib/strict-close-overlay.mjs";
+import { lastCompletedNYSESession } from "../../lib/nyse-session-calendar.mjs";
 
 const symbols=["QQQ","HYG","LQD","QQEW","XLU","SPY","^VIX","^VIX3M"];
 const codeOf=s=>s.replace("^","");
@@ -10,15 +11,7 @@ const respond=(body,status=200)=>new Response(JSON.stringify(body),{status,heade
 const round=(n,p=4)=>Number(n?.toFixed(p));
 const epoch=Date.parse("2020-01-01T00:00:00Z")/1000;
 const utcDate=s=>new Date(s*1000).toISOString().slice(0,10);
-function lastCompletedUSSession(){
- const fmt=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
- const p=Object.fromEntries(fmt.formatToParts(new Date()).filter(x=>x.type!=="literal").map(x=>[x.type,x.value]));
- const today=p.year+"-"+p.month+"-"+p.day;
- const day=new Date(today+"T00:00:00Z").getUTCDay(),after=Number(p.hour)*60+Number(p.minute)>=16*60+15;
- const offset=day===0?2:day===6?1:!after?day===1?3:1:0;
- const d=new Date(today+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-offset);
- return d.toISOString().slice(0,10);
-}
+
 async function chart(symbol,completedThrough){
  const url="https://query1.finance.yahoo.com/v8/finance/chart/"+encodeURIComponent(symbol)+"?period1="+epoch+"&period2="+(Math.floor(Date.now()/1000)+86400)+"&interval=1d&events=div%2Csplits";
  let r,lastError,candidate;
@@ -240,7 +233,7 @@ function diagnostics(series,lastCompleted){
 }
 export default async function handler(req){
  if(req.method!=="GET")return respond({status:"method_not_allowed"},405);
- const lastSession=lastCompletedUSSession();
+ const lastSession=lastCompletedNYSESession();
  const fetched=await Promise.all(symbols.map(async symbol=>{
   try{return {symbol,value:await chart(symbol,lastSession)}}catch(e){return {symbol,error:String(e?.message??"request_failed").slice(0,60)}}
  }));
