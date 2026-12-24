@@ -56,6 +56,6 @@ test("Yahoo fallback is wired into both public quote and Vertex feeds and marked
  assert.match(vertex,/formation="NONE"/);
  assert.match(html,/Yahoo backup · advisory/);
  assert.match(html,/not live bid\/ask/);
- assert.match(defensive,/Yahoo options ≥15m delayed/);
+ assert.match(defensive,/Yahoo option estimate · ≥15m delayed/);
  assert.match(defensive,/optionQuoteConfirmed|valuationYahoo/);
 });
