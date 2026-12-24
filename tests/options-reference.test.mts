@@ -8,7 +8,7 @@ const read=path=>fs.readFileSync(fileURLToPath(new URL("../public/"+path,import.
 const sandbox=vm.createContext({window:{},Date,Intl,Set});
 vm.runInContext(read("options-reference.js"),sandbox);
 vm.runInContext(read("options-advice.js"),sandbox);
-const {classifyPrice,latestCompletedSession,cashSessionOpen}=sandbox.window.WTCOptionsReference;
+const {classifyPrice,classifyExtended,latestCompletedSession,cashSessionOpen}=sandbox.window.WTCOptionsReference;
 const evaluate=sandbox.window.WTCOptionsAdvice.evaluate;
 const at=x=>Date.parse(x);
 const yahoo=(time,price=734.44)=>({source:"yahoo",time:at(time),price});
@@ -69,4 +69,59 @@ test("UI distinguishes reference-only planning from live trade guidance",()=>{
  assert.match(defense,/not a live roll\/close recommendation/i);
  assert.match(defense,/mode="DATA CHECK"/);
  assert.match(defense,/Market closed · Yahoo close used for planning only/);
+});
+
+const ext=(time,price,session="PREMARKET")=>({
+ source:"yahoo",referenceOnly:true,session,
+ updatedAt:time,price
+});
+test("Fresh premarket Yahoo price creates an independent watch preview before opening bell",()=>{
+ const now=at("2026-12-24T13:01:00Z");
+ const c=classifyExtended(ext("2026-12-24T12:59:00Z",738.20),now);
+ assert.equal(c.available,true);
+ assert.equal(c.preview,true);
+ const x=evaluate({ticker:"SPY",state:"DEFENSE",todayChicago:"2026-12-24",
+   price:738.20,priceValid:true,
+   position:{strike:715,expiration:"2027-01-15",contracts:4,entryPrice:13.06},
+   campaign:{active:true,rollCount:1,cashBeforeOutstandingBuyback:1263.52}
+ });
+ assert.equal(x.urgencyLevel,3);
+ assert.equal(x.status,"ROLL DECISION REQUIRED");
+ // This is a non-executable PREVIEW; the official close still remains Level 2.
+ const official=evaluate({ticker:"SPY",state:"DEFENSE",todayChicago:"2026-12-24",
+   price:734.44,priceValid:true,
+   position:{strike:715,expiration:"2027-01-15",contracts:4,entryPrice:13.06},
+   campaign:{active:true,rollCount:1,cashBeforeOutstandingBuyback:1263.52}
+ });
+ assert.equal(official.urgencyLevel,2);
+});
+test("After-hours fallback sees Christmas Eve early close; stale extended trades cannot preview",()=>{
+ const time="2026-12-24T18:05:00Z";
+ const now=at("2026-12-24T18:13:00Z");
+ assert.equal(classifyExtended(ext(time,735.1,"AFTER_HOURS"),now).preview,true);
+ const stale=classifyExtended(ext(time,735.1,"AFTER_HOURS"),at("2026-12-24T21:00:00Z"));
+ assert.equal(stale.available,true);
+ assert.equal(stale.preview,false);
+ assert.equal(stale.stale,true);
+});
+test("Extended preview refuses normal session, holiday, future, non-Yahoo or invalid data",()=>{
+ const regular=at("2026-12-24T16:00:00Z");
+ const before=ext("2026-12-24T13:59:00Z",736);
+ assert.equal(classifyExtended(before,regular).preview,false);
+ assert.equal(classifyExtended(ext("2026-12-25T13:00:00Z",739),at("2026-12-25T13:02:00Z")).available,false);
+ assert.equal(classifyExtended(ext("2026-12-24T13:59:00Z",736),at("2026-12-24T13:01:00Z")).available,false);
+ assert.equal(classifyExtended({...before,source:"tastytrade"},at("2026-12-24T14:03:00Z")).available,false);
+ assert.equal(classifyExtended({...before,price:0},at("2026-12-24T14:03:00Z")).available,false);
+});
+test("UI keeps the official close Next Move and the extended-hours preview independent",()=>{
+ const defense=read("options-defense.js"),html=read("index.html");
+ assert.match(html,/id="extendedQuote"/);
+ assert.match(html,/id="extendedStamp"/);
+ assert.match(html,/new Date\(extTime\)\.toLocaleString/);
+ assert.match(html,/extended:q\.source==="yahoo"/);
+ assert.match(defense,/p\.extendedPreview/);
+ assert.match(defense,/YAHOO PREVIEW/);
+ assert.match(defense,/preview\.urgencyLevel/);
+ assert.match(defense,/Indicative extended-hours movement, not a live option mark or roll instruction/);
+ assert.match(defense,/NEXT MOVE · YAHOO CLOSE REF/);
 });
