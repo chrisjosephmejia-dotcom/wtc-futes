@@ -40,7 +40,7 @@ a{color:#89c7ef}a:hover{color:#d0efff}
 <div class="kv"><span>QQQ EMA80 / EMA270</span><strong id="emas">—</strong></div>
 <div class="kv"><span>King weekly regime</span><strong id="king-regime">—</strong></div>
 <div class="kv"><span>Possible targets</span><strong>TQQQ · QQQ · CASH</strong></div>
-<div class="kv"><span>Execution</span><strong>Next regular session</strong></div><div class="kv"><span>Market-data source</span><strong>Yahoo EOD · Tastytrade connection confirmed</strong></div>
+<div class="kv"><span>Execution</span><strong>Next regular session</strong></div><div class="kv"><span>Market-data source</span><strong id="market-source">Yahoo EOD · validated closing data</strong></div>
 <details class="method"><summary>VIEW FROZEN RULES</summary><ul><li>QQQ 80-day EMA above 270-day EMA allows King exposure.</li><li>Within EMA bullish: King bullish means TQQQ; King bearish means QQQ.</li><li>EMA80 at/below EMA270 means cash, overriding King.</li><li>King flips only on weekly completed close ≥4% against its tracked high/low watermark.</li><li>Never adjust EMA lengths or trade an intraday signal.</li></ul></details>
 </article>
 <article class="card"><div class="card-top"><div class="sysno">SYSTEM 02 · FIVE FACTORS / DAILY STATE</div><span class="tag">CENTURION</span></div>
@@ -72,6 +72,18 @@ const cacheKey='wtc-verified-signals-v1';
 let saved={};try{saved=JSON.parse(localStorage.getItem(cacheKey)||'{}')||{}}catch{}
 function render(s){
  const feed=document.getElementById('feed');
+ const diagnostic=s.diagnostics||{};
+ const expected=diagnostic.expectedSession||s.expectedSession||null;
+ const dataDelayed=Boolean(s.dataDelayed)||Boolean(expected&&s.asOf&&s.asOf!==expected);
+ const delayNote=dataDelayed&&expected
+   ?' · Waiting for '+expected+' verified close'
+   :'';
+ const absent=Array.isArray(diagnostic.delayedSymbols)?diagnostic.delayedSymbols:[];
+ const missingNote=dataDelayed&&absent.length
+   ?' ('+absent.slice(0,3).join(', ')+(absent.length>3?' +others':'')+')'
+   :'';
+ document.getElementById('market-source').textContent='Yahoo EOD · all factors required';
+
  const statuses=[];
  for(const [key,prefix] of [['hybrid','hybrid'],['centurion','cent']]){
   const fresh=s[key]?.verified===true;
@@ -81,7 +93,9 @@ function render(s){
   statuses.push(key.toUpperCase()+' '+label);
   document.getElementById(prefix+'-target').classList.toggle('verified',fresh);
   show(prefix+'-target',v?(fresh?'TARGET: ':'LAST TARGET: ')+(v.target==='TREASURY_BILL_ETF'?'T-BILL ETF':v.target):'SIGNAL UNAVAILABLE');
-  show(prefix+'-time',fresh?'Confirmed '+v.asOf+' close · Next regular session':v?'STALE · Last verified '+v.asOf+' · No fresh trade signal':'No verified historical signal available');
+  show(prefix+'-time',fresh?'Confirmed '+v.asOf+' close · Next regular session':
+   v?'STALE · Last verified '+v.asOf+delayNote+missingNote+' · No new trade':
+     'Unverified · '+(expected?'Awaiting '+expected+' data':'Historical checks pending'));
   if(key==='hybrid'){
    showColoredStatus('ema-regime',v?.emaRegime||'—');
    show('emas',v? v.ema80.toFixed(2)+' / '+v.ema270.toFixed(2):'—');
@@ -98,7 +112,7 @@ function render(s){
  try{localStorage.setItem(cacheKey,JSON.stringify(saved))}catch{}
  feed.lastChild.textContent=statuses.join(' · ');
  feed.classList.toggle('warning',!s.hybrid?.verified||!s.centurion?.verified);
- show('updated','Hybrid: '+(s.hybrid?.verified?s.hybrid.asOf:(s.hybrid?.lastVerified||saved.hybrid)?.asOf||'unavailable')+' · Centurion: '+(s.centurion?.verified?s.centurion.asOf:(s.centurion?.lastVerified||saved.centurion)?.asOf||'unavailable'));
+ show('updated','Hybrid: '+(s.hybrid?.verified?s.hybrid.asOf:(s.hybrid?.lastVerified||saved.hybrid)?.asOf||'unavailable')+' · Centurion: '+(s.centurion?.verified?s.centurion.asOf:(s.centurion?.lastVerified||saved.centurion)?.asOf||'unavailable')+(expected?' · Expected: '+expected:''));
 }
 let loading=false;
 async function load(){
