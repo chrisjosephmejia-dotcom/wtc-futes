@@ -24,8 +24,10 @@ export function parseChart(data:any,ticker:YahooSymbol,interval:"1m"|"1d"):{
  for(let i=0;i<times.length;i++){
   const t=num(times[i]),o=ym(quote.open?.[i]),h=ym(quote.high?.[i]),
     l=ym(quote.low?.[i]),cl=ym(quote.close?.[i]),v=num(quote.volume?.[i]);
-  if(t===null||t<=0||o===null||h===null||l===null||cl===null||
-     o>h+0.001||l>o+0.001||cl>h+0.001||cl<l-0.001||l>h)return null;
+  // Yahoo occasionally returns a current-day timestamp with all OHLC values
+  // null. Skip that incomplete bar; never fill it with an estimated price.
+  if(t===null||t<=0||o===null||h===null||l===null||cl===null)continue;
+  if(o>h+0.001||l>o+0.001||cl>h+0.001||cl<l-0.001||l>h)return null;
   out.push({t,o,h,l,c:cl,v:Math.max(0,v??0)});
  }
  out.sort((a,b)=>a.t-b.t);
@@ -89,7 +91,7 @@ export function parseYahooCall(data:any,ticker:YahooSymbol,occ:string,
  if(!Array.isArray(options))return null;
  const expirySeconds=Math.floor(Date.parse(expiry+"T12:00:00Z")/1000);
  const found=options.filter((x:any)=>x?.contractSymbol===occ.replace(/\s+/g,"")&&
-   x?.contractSize==="REGULAR"&&Math.abs(Number(x.strike)-strike)<0.001&&
+   (x?.contractSize==null||x.contractSize==="REGULAR")&&Math.abs(Number(x.strike)-strike)<0.001&&
    Number.isFinite(Number(x.expiration))&&
    Math.abs(Number(x.expiration)-expirySeconds)<=86400);
  if(found.length!==1)return null;
