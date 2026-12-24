@@ -146,14 +146,26 @@ function render(){
  intro.textContent=usingReference&&mode!=="DATA CHECK"&&mode!=="RECONCILE"
    ?"Yahoo close · "+p.asOf+" · reference only"
    :reason;
- const m=el("div","wd-metrics");metric(m,"Calls",opened.length?opened.map(x=>x.contracts).join("+"):"0");
- metric(m,"Strike",leg?"$"+Number(leg.strike).toFixed(2):"—");
+ const ambiguousOpens=opened.length>1;
+ const m=el("div","wd-metrics");
+ metric(m,"Calls",ambiguousOpens?"VERIFY "+opened.reduce((n,x)=>n+Number(x.contracts||0),0):opened.length?String(opened[0].contracts):"0");
+ metric(m,"Strike",ambiguousOpens?"MULTIPLE":leg?"$"+Number(leg.strike).toFixed(2):"—");
  metric(m,selected+" price"+(usingReference?" · close ref":""),p.data?"$"+p.data.price.toFixed(2):"—");
  if(p.extendedAvailable)metric(m,(p.extended.session==="PREMARKET"?"Premarket":"After-hours")+" · Yahoo",
    "≈$"+Number(p.extended.price).toFixed(2));
  if(p.data?.source==="yahoo")
    m.append(el("p","wd-reference-note","Yahoo reference · options delayed ≥15m"));
  panel.append(m);
+ if(ambiguousOpens){
+   const warning=el("div","wd-advice");
+   warning.append(el("div","wd-advice-title","LEDGER CONFLICT · CONFIRM BROKER"));
+   for(const p of opened){
+     warning.append(el("p","wd-compact",p.contracts+" × "+selected+" $"+
+       Number(p.strike).toFixed(2)+" · "+p.expiration+" · Sheet row "+p.sourceRow));
+   }
+   warning.append(el("p","wd-warn","Two open call entries. Confirm which contract was closed before defensive guidance resumes."));
+   panel.append(warning);
+ }
  // Decision support uses only recorded positions, underlying price, and conditional thresholds.
  // Never equate the short stock-price distance with an executable option mark.
  const valuation=sheet.fundamentals?.[selected]||null;
