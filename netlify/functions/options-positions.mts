@@ -136,7 +136,16 @@ async function readFundamentals(positions:{SPY:any;QQQ:any},today:string){
  }catch{
   // The ledger is independent of broker OAuth. Continue with Yahoo.
  }
- const missing=records.filter(x=>result[x.ticker]?.status!=="FRESH");
+ // Keep a broker-returned timestamped last quote for reference display.
+ // A stale quote is never eligible for live roll/exercise decisions.
+ const missing=records.filter(x=>{
+  const v=result[x.ticker];
+  return v?.status!=="FRESH"&&!(v?.source==="tastytrade"&&v?.status==="STALE"&&
+   v.optionBid!==null&&v.optionAsk!==null&&v.optionMid!==null&&
+   Number.isFinite(Date.parse(String(v.quoteAt)))&&
+   Date.now()-Date.parse(String(v.quoteAt))>=0&&
+   Date.now()-Date.parse(String(v.quoteAt))<=4*86400000);
+ });
  await Promise.all(missing.map(async x=>{
   try{
    const eq=await yahooEquityQuote(x.ticker);

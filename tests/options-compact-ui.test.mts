@@ -16,6 +16,12 @@ test("action and urgency stay visible, long explanation is opt-in",()=>{
  assert.match(defense,/why\.append\(el\("p","",suggested\.reason\)\)/);
  assert.doesNotMatch(defense,/advice\.append\(el\("p","",suggested\.reason\)\)/);
 });
+test("stale tastytrade option quote keeps visible ask with timestamp and no executable claim",()=>{
+ assert.match(defense,/referenceTasty/);
+ assert.match(defense,/Ask · last ref/);
+ assert.match(defense,/STALE REFERENCE ONLY, not an executable buyback quote/);
+ assert.match(defense,/Math\.abs\(Date\.parse\(String\(valuation\.underlyingAt\)\)-valTime\)<=120000/);
+});
 test("buyback prices and the conditional/nonlive label are retained",()=>{
  assert.match(defense,/suggested\.targets\.campaignRecoveryAsk/);
  assert.match(defense,/suggested\.targets\.leg70Ask/);
