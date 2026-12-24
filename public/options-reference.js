@@ -56,7 +56,10 @@ function classifyPrice(data,nowMs=Date.now()){
  const lastClose=Boolean(closeSources.has(data?.source)&&!open&&validTime&&validPrice&&
    age<=4*86400000&&completed&&quoteClock?.date===completed.date&&
    quoteClock.minute>=completed.closeMinute-45&&
-   quoteClock.minute<=completed.closeMinute+30);
+   (quoteClock.minute<=completed.closeMinute+30||
+    // Broker quotes often stamp the latest post-close mark rather than the
+    // original close time. Permit it only for the last completed session.
+    (data.source==="tastytrade"&&quoteClock.minute<=completed.closeMinute+240)));
  return {live,reference:lastClose,asOf:lastClose?completed.date:null,
    marketOpen:open,expectedClose:completed?.date||null};
 }
