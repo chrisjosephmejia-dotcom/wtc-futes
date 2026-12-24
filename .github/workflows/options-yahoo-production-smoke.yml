@@ -1,0 +1,17 @@
+name: Check Options Yahoo fallback in production
+on:
+  push:
+    branches: [diagnostics/options-yahoo-prod-smoke-20261224]
+    paths:
+      - 'scripts/diagnostics/options-yahoo-production.mjs'
+      - '.github/workflows/options-yahoo-production-smoke.yml'
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node scripts/diagnostics/options-yahoo-production.mjs
