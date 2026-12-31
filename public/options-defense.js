@@ -109,6 +109,72 @@ function showCampaign(c){
  box.append(detail);
  return box;
 }
+// A short put is a separate monitoring mode; never feed it into call-roll rules.
+function renderPut(rec,p,top,badge,intro,sheetOld){
+ const positions=rec.openPositions||[...(rec.openCalls||[]),...(rec.openPuts||[])];
+ const leg=positions[0];
+ top.firstElementChild.textContent=selected+" · Cash-secured put";
+ if(rec.safetyState==="RECONCILE"||positions.length!==1){
+   badge.textContent="RECONCILE";badge.className="wd-badge watch";
+   intro.textContent="Multiple or uncertain open positions — verify broker.";
+   for(const x of positions)panel.append(el("p","wd-compact",x.contracts+" × "+selected+" "+money(x.strike)+" "+(x.optionType==="PUT"?"PUT":"CALL")+" · "+x.expiration+" · Sheet row "+x.sourceRow));
+   for(const warning of rec.warnings||[])panel.append(el("p","wd-warn",warning));
+   return;
+ }
+ const strike=Number(leg.strike);
+ const spot=p.data?.price;
+ const qualified=!sheetOld&&(p.valid||p.reference)&&Number.isFinite(spot);
+ const intrinsic=qualified?Math.max(0,strike-spot):null;
+ const dte=Math.round((Date.parse(leg.expiration+"T12:00:00Z")-Date.parse(sheet.todayChicago+"T12:00:00Z"))/86400000);
+ const mode=!qualified?"DATA CHECK":spot<strike?"ITM · PUT":spot===strike?"ATM · PUT":"OTM · PUT";
+ badge.textContent=mode+(qualified&&!p.valid?" · REF":"");
+ badge.className="wd-badge "+(!qualified?"watch":spot<=strike?"defense":"normal");
+ intro.textContent=sheetOld?"Prior sheet snapshot — refresh before relying on it.":!qualified?"Stock quote unavailable or stale.":p.valid?"Short put · assignment possible":"Market-close reference · not live";
+ const m=el("div","wd-metrics");
+ metric(m,"Puts",String(leg.contracts));
+ metric(m,"Strike",money(strike));
+ metric(m,selected+" price"+(!p.valid?" · ref":""),money(spot));
+ if(p.extendedAvailable)metric(m,(p.extended.session==="PREMARKET"?"Premarket":"After-hours")+" · Yahoo","≈"+money(p.extended.price));
+ metric(m,"Expiration",leg.expiration);
+ metric(m,"DTE",Number.isFinite(dte)?String(dte):"—");
+ metric(m,"Entry premium",money(leg.entryPrice));
+ panel.append(m);
+ const advice=el("div","wd-advice");
+ advice.append(el("div","wd-advice-title","PUT MONITOR"));
+ advice.append(el("div","wd-advice-action",!qualified?"VERIFY DATA":spot<strike?"ASSIGNMENT EXPOSURE":"MONITOR"));
+ const v=sheet.fundamentals?.[selected];
+ const symbol=selected+leg.expiration.slice(2).replace(/-/g,"")+"P"+String(Math.round(strike*1000)).padStart(8,"0");
+ const exact=v?.optionType==="PUT"&&String(v.optionSymbol||"").replace(/\s+/g,"")===symbol&&v.expiration===leg.expiration&&v.strike===strike;
+ const quoteTime=Date.parse(String(v?.quoteAt||""));
+ const underlyingTime=Date.parse(String(v?.underlyingAt||""));
+ const quoteAge=Date.now()-quoteTime;
+ const coherent=exact&&Number.isFinite(v?.optionBid)&&Number.isFinite(v?.optionAsk)&&Number.isFinite(v?.optionMid)&&v.optionBid>=0&&v.optionAsk>0&&v.optionAsk>=v.optionBid&&v.optionMid>=v.optionBid&&v.optionMid<=v.optionAsk;
+ const live=qualified&&p.valid&&coherent&&v.status==="FRESH"&&quoteAge>=-30000&&quoteAge<=300000&&Number.isFinite(v.underlying)&&Math.abs(v.underlying-spot)/spot<0.005;
+ const ref=!sheetOld&&coherent&&quoteAge>=0&&quoteAge<=4*86400000&&((v.source==="yahoo"&&v.status==="DELAYED")||(v.source==="tastytrade"&&["FRESH","STALE"].includes(v.status)));
+ const refIntrinsic=Number.isFinite(v?.underlying)?Math.max(0,strike-v.underlying):null;
+ const refExtrinsic=ref&&refIntrinsic!==null&&v.optionMid+0.02>=refIntrinsic&&(v.source==="yahoo"&&v.status==="DELAYED"||Math.abs(underlyingTime-quoteTime)<=120000)?Math.max(0,v.optionMid-refIntrinsic):null;
+ const values=el("div","wd-values");
+ const item=(label,val)=>{
+   const box=el("div","wd-value");
+   box.append(el("div","wd-value-label",label),el("div","wd-value-price",val));
+   values.append(box);
+ };
+ item("Intrinsic"+(!p.valid?" · ref":""),money(live?v.intrinsic:intrinsic));
+ item(live?"Extrinsic · mid":"Extrinsic · ref",live?money(v.extrinsicMid):refExtrinsic!==null?"≈"+money(refExtrinsic):"—");
+ item(live?"Buyback ask":v?.source==="yahoo"&&ref?"Ask · delayed":"Ask · last ref",live?money(v.optionAsk):ref?"≈"+money(v.optionAsk):"—");
+ advice.append(values);
+ const targets=el("div","wd-targets");
+ line(targets,"70% BTC ≤",money(leg.takeProfitBuybackPrice));
+ line(targets,"Expiry breakeven (before fees)",money(strike-Number(leg.entryPrice)));
+ if(qualified)line(targets,"Distance to strike",money(spot-strike));
+ if(qualified&&spot<strike)line(targets,"Assignment notional",money(strike*100*leg.contracts));
+ advice.append(targets);
+ if(live||ref){
+   advice.append(el("p","wd-reference-note",(live?"Tastytrade quote":v.source==="yahoo"?"Yahoo delayed estimate":"Last Tastytrade quote")+" · "+new Date(quoteTime).toLocaleString("en-US",{timeZone:"America/Chicago"})+" CT"+(live?"":" · reference only")));
+ }else advice.append(el("p","wd-reference-note","Exact put quote unavailable — no estimated buyback price."));
+ advice.append(el("p","wd-reference-note","BTC targets/share · no automatic roll or order. Verify actual quote and collateral."));
+ panel.append(advice);
+}
 function render(){
  panel.replaceChildren();
  const top=el("div","wd-top"),badge=el("span","wd-badge","DATA CHECK");
@@ -124,6 +190,9 @@ function render(){
  // snapshot is explicitly labeled; new trades still need a fresh Sheets sync.
  const sheetOld=Boolean(sheet.syncError)||!Number.isFinite(age)||age<0||
    age>(p.reference?4*86400000:300000);
+ if((rec.openPuts||[]).length||(rec.openPositions||[]).some(x=>x.optionType==="PUT")){
+   renderPut(rec,p,top,badge,intro,sheetOld);return;
+ }
  const usingReference=p.reference&&!p.valid;
  const needsCheck=rec.safetyState==="RECONCILE"||Boolean(history.warnings?.length)||opened.length>1||
   (opened.length===1&&active.length!==1);

@@ -34,7 +34,7 @@ test("campaign details remain accessible under an expandable section",()=>{
 });
 test("ledger remains explicitly read-only and warns when no position is logged",()=>{
  assert.match(sheet,/Read-only · verify broker/);
- assert.match(sheet,/No open call logged · verify broker/);
+ assert.match(sheet,/No open call or put logged · verify broker/);
  assert.match(sheet,/70% BTC/);
  assert.match(sheet,/No orders placed/);
 });
@@ -103,4 +103,13 @@ test("ambiguous SPY calls remain visible and require reconciliation",()=>{
  assert.ok(defense.includes('Sheet row "+p.sourceRow'));
  assert.ok(defense.includes("Two open call entries"));
  assert.ok(defense.includes('mode="RECONCILE"'));
+});
+
+test("short puts use separate monitoring, before covered-call advice",()=>{
+ const branch=defense.indexOf('renderPut(rec,p,top,badge,intro,sheetOld);return;');
+ assert.ok(branch>0&&branch<defense.indexOf('window.WTCOptionsAdvice?.evaluate'));
+ assert.match(defense,/Math.max\(0,strike-spot\)/);
+ assert.match(defense,/v\?\.optionType==="PUT"/);
+ assert.match(defense,/Expiry breakeven/);
+ assert.match(sheet,/record.openPuts/);
 });

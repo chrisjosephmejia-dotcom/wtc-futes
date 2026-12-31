@@ -163,12 +163,12 @@ export type YahooOptionResult={
  quoteAt:string|null;quoteAgeUnknown:true;assignmentSignal:"UNKNOWN";
  warning:string;
 };
-/** Only exact OCC call match; no other strikes or expiries are substituted. */
+/** Only exact OCC option match; no other strikes, types or expiries are substituted. */
 export function parseYahooCall(data:any,ticker:YahooSymbol,occ:string,
-  strike:number,expiry:string):{bid:number;ask:number;tradeAt:string|null}|null{
+  strike:number,expiry:string,optionType:"CALL"|"PUT"="CALL"):{bid:number;ask:number;tradeAt:string|null}|null{
  const result=data?.optionChain?.result?.[0],chain=result?.options?.[0];
  if(String(result?.quote?.symbol||"").toUpperCase()!==ticker)return null;
- const options=chain?.calls;
+ const options=optionType==="PUT"?chain?.puts:chain?.calls;
  if(!Array.isArray(options))return null;
  const expirySeconds=Math.floor(Date.parse(expiry+"T12:00:00Z")/1000);
  const found=options.filter((x:any)=>x?.contractSymbol===occ.replace(/\s+/g,"")&&
@@ -214,7 +214,7 @@ async function yahooOptions(ticker:YahooSymbol,exp:string){
  return null;
 }
 export async function yahooCallValue(ticker:YahooSymbol,occ:string,strike:number,expiration:string,
-  underlying:{price:number;at:string}):Promise<YahooOptionResult>{
+  underlying:{price:number;at:string},optionType:"CALL"|"PUT"="CALL"):Promise<YahooOptionResult>{
  const empty:YahooOptionResult={status:"UNAVAILABLE",source:"yahoo",underlying:underlying.price,
   underlyingAt:underlying.at,optionSymbol:occ,optionBid:null,optionAsk:null,
   optionMid:null,intrinsic:null,extrinsicMid:null,quoteAt:null,quoteAgeUnknown:true,
@@ -224,7 +224,7 @@ export async function yahooCallValue(ticker:YahooSymbol,occ:string,strike:number
   if(!allowed(ticker)||!Number.isFinite(strike)||strike<=0||
     Date.parse(underlying.at)>Date.now()+30000)return empty;
   const response=await yahooOptions(ticker,expiration);
-  const found=parseYahooCall(response,ticker,occ,strike,expiration);
+  const found=parseYahooCall(response,ticker,occ,strike,expiration,optionType);
   if(!found)return empty;
   const t=Date.parse(underlying.at);
   // The Yahoo chain carries LAST TRADE time, not the bid/ask timestamp.
@@ -232,7 +232,7 @@ export async function yahooCallValue(ticker:YahooSymbol,occ:string,strike:number
   // promote this into a fresh option quote or a dividend-exercise signal.
   if(!found.tradeAt||Date.now()-Date.parse(found.tradeAt)>4*86400000||
      Date.now()-t>4*86400000)return empty;
-  const intrinsic=Math.max(0,underlying.price-strike);
+  const intrinsic=Math.max(0,optionType==="PUT"?strike-underlying.price:underlying.price-strike);
   const mid=(found.bid+found.ask)/2;
   if(mid+0.02<intrinsic)return empty;
   return {...empty,status:"DELAYED",optionBid:found.bid,optionAsk:found.ask,

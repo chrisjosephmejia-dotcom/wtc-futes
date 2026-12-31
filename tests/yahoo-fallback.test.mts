@@ -171,3 +171,19 @@ test("Disagreeing Yahoo hosts cannot confirm zero-volume extended quote",async()
   assert.equal(quote.extended,null);
  }finally{globalThis.fetch=old;Date.now=realNow;}
 });
+
+test("Yahoo short put fallback selects puts, never the same-strike call",async()=>{
+ const putSymbol="SPY   270108P00660000";
+ const put={...optionRow,contractSymbol:"SPY270108P00660000",bid:12.1,ask:12.5,lastTradeDate:Math.floor(Date.now()/1000)};
+ const raw={optionChain:{result:[{quote:{symbol:"SPY"},options:[{calls:[optionRow],puts:[put]}]}]}};
+ assert.equal(parseYahooCall(raw,"SPY",putSymbol,660,"2027-01-08"),null);
+ assert.equal(parseYahooCall(raw,"SPY",putSymbol,660,"2027-01-08","PUT")?.ask,12.5);
+ const old=globalThis.fetch;
+ globalThis.fetch=async()=>Response.json(raw);
+ try{
+  const r=await yahooCallValue("SPY",putSymbol,660,"2027-01-08",{price:650,at:new Date().toISOString()},"PUT");
+  assert.equal(r.status,"DELAYED");
+  assert.equal(r.intrinsic,10);
+  assert.ok(Math.abs((r.extrinsicMid??0)-2.3)<1e-6);
+ }finally{globalThis.fetch=old;}
+});

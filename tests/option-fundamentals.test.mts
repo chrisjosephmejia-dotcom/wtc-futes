@@ -68,3 +68,17 @@ test("missing dividend information does not imply no assignment risk",()=>{
  assert.equal(x.dividendVerified,false);
  assert.notEqual(x.assignmentSignal,"DIVIDEND_REVIEW");
 });
+
+test("short put uses its own OCC symbol, downside intrinsic value and no call dividend trigger",()=>{
+ const put={...call,optionType:"PUT" as const};
+ const putSymbol="QQQ   261218P00660000";
+ const quote={...option,symbol:putSymbol,bid:"9.25",ask:"9.50",mid:"9.375"};
+ const v=valueCall({ticker:"QQQ",call:put,equityQuote:{...equity,mark:"651"},optionQuote:quote,metric,today:"2026-12-01",now});
+ assert.equal(v.optionSymbol,putSymbol);
+ assert.equal(v.optionType,"PUT");
+ assert.equal(v.status,"FRESH");
+ assert.equal(v.intrinsic,9);
+ assert.equal(v.extrinsicMid,.375);
+ assert.notEqual(v.assignmentSignal,"DIVIDEND_REVIEW");
+ assert.equal(exactQuote([option],putSymbol,"Equity Option"),null);
+});

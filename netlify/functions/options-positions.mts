@@ -1,8 +1,8 @@
 import type { Config, Context } from "@netlify/functions";
 import { createHash, createHmac, createSign, randomBytes, timingSafeEqual } from "node:crypto";
-import { extractOpenCalls } from "./lib/options-ledger.mjs";
+import { extractOpenPositions } from "./lib/options-ledger.mjs";
 import { buildCampaigns } from "./lib/options-campaigns.mjs";
-import { exactQuote,occCallSymbol,valueCall } from "./lib/option-fundamentals.mjs";
+import { exactQuote,occOptionSymbol,valueCall } from "./lib/option-fundamentals.mjs";
 import { SheetsReadError, sheetsBatchGetWithRetry } from "./lib/sheets-retry.mjs";
 import { yahooEquityQuote, yahooCallValue } from "./lib/yahoo-fallback.mjs";
 
@@ -91,17 +91,17 @@ async function tastyGET(path:string,token:string){
 }
 async function readFundamentals(positions:{SPY:any;QQQ:any},today:string){
  const records=(["SPY","QQQ"] as const).flatMap(ticker=>{
-  const open=positions[ticker]?.openCalls||[];
+  const open=positions[ticker]?.openPositions||[];
   if(open.length!==1)return [];
   const p=open[0];
   try{
-   const symbol=occCallSymbol(ticker,p.expiration,p.strike);
+   const symbol=occOptionSymbol(ticker,p.expiration,p.strike,p.optionType);
    return [{ticker,symbol,p}];
   }catch{return [];}
  });
  const unavailable=(reason:string)=>{
   const status=(ticker:"SPY"|"QQQ")=>{
-   const count=positions[ticker]?.openCalls?.length||0;
+   const count=positions[ticker]?.openPositions?.length||0;
    return {status:count===0?"NO_CALL":count>1?"RECONCILE":"UNAVAILABLE",reason};
   };
   return {SPY:status("SPY"),QQQ:status("QQQ")};
@@ -128,7 +128,7 @@ async function readFundamentals(positions:{SPY:any;QQQ:any},today:string){
     const option=exactQuote(items,x.symbol,"Equity Option");
     const metric=metricItems.find((m:any)=>m?.symbol===x.ticker)||null;
     result[x.ticker]=valueCall({
-     ticker:x.ticker,call:{strike:x.p.strike,expiration:x.p.expiration,contracts:x.p.contracts},
+     ticker:x.ticker,call:{strike:x.p.strike,expiration:x.p.expiration,contracts:x.p.contracts,optionType:x.p.optionType},
      equityQuote:equity,optionQuote:option,metric,today,now
     });
    }
@@ -150,19 +150,19 @@ async function readFundamentals(positions:{SPY:any;QQQ:any},today:string){
   try{
    const eq=await yahooEquityQuote(x.ticker);
    const value=await yahooCallValue(x.ticker,x.symbol,x.p.strike,x.p.expiration,
-     {price:eq.mark,at:eq.updatedAt});
+     {price:eq.mark,at:eq.updatedAt},x.p.optionType);
    result[x.ticker]=value.status==="DELAYED"?{
-     ...value,ticker:x.ticker,strike:x.p.strike,expiration:x.p.expiration,
+     ...value,ticker:x.ticker,strike:x.p.strike,expiration:x.p.expiration,optionType:x.p.optionType,
      optionQuoteConfirmed:false
    }:{
      status:"UNAVAILABLE",source:"yahoo",reason:value.warning,
-     ticker:x.ticker,strike:x.p.strike,expiration:x.p.expiration,
+     ticker:x.ticker,strike:x.p.strike,expiration:x.p.expiration,optionType:x.p.optionType,
      underlying:eq.mark,underlyingAt:eq.updatedAt,optionQuoteConfirmed:false
    };
   }catch{
    result[x.ticker]={status:"UNAVAILABLE",source:"yahoo",
     reason:"Yahoo option chain unavailable; no time value or executable buyback quote.",
-    ticker:x.ticker,strike:x.p.strike,expiration:x.p.expiration,
+    ticker:x.ticker,strike:x.p.strike,expiration:x.p.expiration,optionType:x.p.optionType,
     optionQuoteConfirmed:false};
   }
  }));
@@ -187,13 +187,13 @@ async function getSheetPositions(){
   const ranges=result.valueRanges;
   if(!Array.isArray(ranges)||ranges.length!==2)throw new Error("Unexpected spreadsheet range response.");
   const today=centralDate();
-  const spy=extractOpenCalls(ranges[0].values||[],"SPY","Traditional IRA",today);
-  const qqq=extractOpenCalls(ranges[1].values||[],"QQQ","Audi Wheel",today);
+  const spy=extractOpenPositions(ranges[0].values||[],"SPY","Traditional IRA",today);
+  const qqq=extractOpenPositions(ranges[1].values||[],"QQQ","Audi Wheel",today);
   const spyCampaigns=buildCampaigns(ranges[0].values||[],"SPY","Traditional IRA");
   const qqqCampaigns=buildCampaigns(ranges[1].values||[],"QQQ","Audi Wheel");
   const fundamentals=await readFundamentals({SPY:spy,QQQ:qqq},today);
   return {readAt:new Date().toISOString(),todayChicago:today,positions:{SPY:spy,QQQ:qqq},fundamentals,campaigns:{SPY:spyCampaigns,QQQ:qqqCampaigns},
-    disclaimer:"Ledger-only positions. This is not a real-time brokerage reconciliation. Confirm same-day trades and available shares before opening or rolling calls."};
+    disclaimer:"Ledger-only positions. This is not a real-time brokerage reconciliation. Confirm same-day trades, collateral, and available shares with your broker."};
 }
 export default async (request:Request,_context:Context)=>{
   if(!["GET","POST"].includes(request.method))return json({error:"Method not allowed"},405,{"Allow":"GET, POST"});

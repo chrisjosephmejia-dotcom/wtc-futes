@@ -4,7 +4,8 @@
  * Prices and time values are per share; no option trades are generated.
  */
 export type Ticker = "SPY"|"QQQ";
-export type Call = {strike:number;expiration:string;contracts:number};
+export type OptionType="CALL"|"PUT";
+export type Call = {strike:number;expiration:string;contracts:number;optionType?:OptionType};
 type Quote = Record<string,unknown>;
 type Metrics = Record<string,unknown>;
 const numeric=(x:unknown):number|null=>{
@@ -14,16 +15,18 @@ const numeric=(x:unknown):number|null=>{
 const iso=(x:unknown):number|null=>{
  const n=Date.parse(String(x??""));return Number.isFinite(n)?n:null;
 };
-export function occCallSymbol(ticker:Ticker,expiration:string,strike:number):string{
+export function occOptionSymbol(ticker:Ticker,expiration:string,strike:number,optionType:OptionType="CALL"):string{
+ if(optionType!=="CALL"&&optionType!=="PUT")throw new Error("invalid_option_type");
  if(!["SPY","QQQ"].includes(ticker)||!/^20\d\d-(0[1-9]|1[0-2])-[0-3]\d$/.test(expiration))throw new Error("invalid_contract");
  const date=new Date(expiration+"T12:00:00Z");
  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==expiration)throw new Error("invalid_expiration");
  const thousands=strike*1000;
  if(!Number.isFinite(thousands)||thousands<=0||!Number.isSafeInteger(Math.round(thousands))||
     Math.abs(thousands-Math.round(thousands))>1e-6||thousands>99999999)throw new Error("invalid_strike");
- return ticker.padEnd(6," ")+expiration.slice(2,4)+expiration.slice(5,7)+expiration.slice(8,10)+"C"+
+ return ticker.padEnd(6," ")+expiration.slice(2,4)+expiration.slice(5,7)+expiration.slice(8,10)+(optionType==="PUT"?"P":"C")+
   String(Math.round(thousands)).padStart(8,"0");
 }
+export const occCallSymbol=(ticker:Ticker,expiration:string,strike:number)=>occOptionSymbol(ticker,expiration,strike,"CALL");
 const norm=(v:unknown)=>String(v??"").replace(/\s+/g,"").toUpperCase();
 export function exactQuote(items:unknown[],symbol:string,type:string):Quote|null{
  if(!Array.isArray(items))return null;
@@ -38,7 +41,7 @@ const dateDays=(today:string,when:string)=>{
 };
 export type Valuation={
  status:"FRESH"|"QUOTE_UNAVAILABLE"|"STALE"|"INCOHERENT";
- ticker:Ticker;strike:number;expiration:string;optionSymbol:string;source:"tastytrade";
+ ticker:Ticker;strike:number;expiration:string;optionType:OptionType;optionSymbol:string;source:"tastytrade";
  quoteAt:string|null;underlyingAt:string|null;
  underlying:number|null;optionBid:number|null;optionAsk:number|null;optionMid:number|null;
  intrinsic:number|null;extrinsicBid:number|null;extrinsicMid:number|null;extrinsicAsk:number|null;
@@ -53,7 +56,8 @@ export function valueCall(args:{
  now?:number;today:string;
 }):Valuation{
  const {ticker,call,equityQuote,optionQuote,metric,today}=args;
- const now=args.now??Date.now(),symbol=occCallSymbol(ticker,call.expiration,call.strike);
+ const optionType=call.optionType??"CALL";
+ const now=args.now??Date.now(),symbol=occOptionSymbol(ticker,call.expiration,call.strike,optionType);
  const qtime=iso(optionQuote?.updatedAt??optionQuote?.["updated-at"]);
  const etime=iso(equityQuote?.updatedAt??equityQuote?.["updated-at"]);
  const spot=numeric(equityQuote?.mark)??numeric(equityQuote?.mid)??numeric(equityQuote?.last);
@@ -65,7 +69,7 @@ export function valueCall(args:{
  const dividendAmount=dividendRate!==null&&dividendRate>0?dividendRate:null;
  const dividendDays=dividendNextDate?dateDays(today,dividendNextDate):null;
  const common={
-  ticker,strike:call.strike,expiration:call.expiration,optionSymbol:symbol,source:"tastytrade" as const,
+  ticker,strike:call.strike,expiration:call.expiration,optionType,optionSymbol:symbol,source:"tastytrade" as const,
   quoteAt:qtime!==null?new Date(qtime).toISOString():null,underlyingAt:etime!==null?new Date(etime).toISOString():null,
   underlying:spot,optionBid:bid,optionAsk:ask,optionMid:mid,
   dividendNextDate,dividendAmount,dividendDays,
@@ -82,18 +86,20 @@ export function valueCall(args:{
  if(qtime===null||etime===null||qtime>now+30000||etime>now+30000||
    now-qtime>300000||now-etime>300000)return fallback("STALE","Option or underlying quote older than 5 minutes.");
  if(Math.abs(qtime-etime)>120000)return fallback("INCOHERENT","Option and stock prices are not time-aligned.");
- const intrinsic=Math.max(0,spot-call.strike),extrinsicBid=bid-intrinsic;
+ const intrinsic=Math.max(0,optionType==="PUT"?call.strike-spot:spot-call.strike),extrinsicBid=bid-intrinsic;
  const extrinsicAsk=ask-intrinsic,extrinsicMid=mid-intrinsic;
  // Negative time value indicates crossed/asynchronous quotes or an anomalous bid.
  if(extrinsicAsk<-0.02 || extrinsicMid<-0.02)
   return fallback("INCOHERENT","Time-value calculation inconsistent with option ask/mid.");
  const eBid=Math.max(0,extrinsicBid),eAsk=Math.max(0,extrinsicAsk),eMid=Math.max(0,extrinsicMid);
  const isITM=intrinsic>0;
- const upcomingDividend=isITM&&dividendDays!==null&&dividendDays>=1&&dividendDays<=4&&
+ const upcomingDividend=optionType==="CALL"&&isITM&&dividendDays!==null&&dividendDays>=1&&dividendDays<=4&&
    dividendDays<=Math.max(0,dateDays(today,call.expiration)??0);
  let assignmentSignal:Valuation["assignmentSignal"]="UNKNOWN";
  let rationale="Ex-dividend information unavailable or no near-term fundamental trigger.";
- if(upcomingDividend&&dividendAmount!==null){
+ if(optionType==="PUT"){
+   rationale=isITM?"ITM put; early assignment can occur. Verify broker exposure.":"Put is OTM/ATM at this quote; assignment remains possible.";
+ }else if(upcomingDividend&&dividendAmount!==null){
    if(eBid<=dividendAmount+0.001){
      assignmentSignal="DIVIDEND_REVIEW";
      rationale="ITM call near reported ex-date; remaining bid-side time value is at/below reported distribution. Verify assignment and dividend schedule.";

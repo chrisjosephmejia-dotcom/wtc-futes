@@ -43,3 +43,22 @@ test("a different ticker does not affect the selected account",()=>{
 test("missing or changed schema raises an error rather than guessing",()=>{
   assert.throws(()=>extractOpenCalls([["Symbol","Strategy"]],"SPY","Traditional IRA","2026-11-24"));
 });
+
+test("CSP rows are recognized separately from covered calls, with the same ledger status rules",()=>{
+ const put=row("QQQ","open","12/18/2026","$0.00");put[1]="CSP";
+ const closed=row("QQQ","closed","12/1/2026","-$40.04");closed[1]="CSP";
+ const result=extractOpenCalls([header,closed,put],"QQQ","Audi Wheel","2026-11-24");
+ assert.equal(result.safetyState,"OPEN_RECORDED");
+ assert.equal(result.openCalls.length,0);
+ assert.equal(result.openPuts.length,1);
+ assert.equal(result.openPositions[0].optionType,"PUT");
+ assert.equal(result.openPuts[0].takeProfitBuybackPrice,1.27);
+ assert.equal(result.contractsOpen,1);
+});
+test("a call and a put both logged open require reconciliation",()=>{
+ const put=row("QQQ","open","12/18/2026","$0.00");put[1]="CSP";
+ const call=row("QQQ","open","12/18/2026","$0.00");
+ const result=extractOpenCalls([header,call,put],"QQQ","Audi Wheel","2026-11-24");
+ assert.equal(result.safetyState,"RECONCILE");
+ assert.equal(result.openPositions.length,2);
+});

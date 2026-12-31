@@ -4,6 +4,7 @@
  * The Outcome column, not the (sometimes fee-only) BTC column, owns trade status.
  */
 export type Position = {
+  optionType: "CALL" | "PUT"; strategy: "CC" | "CSP";
   sourceRow: number; ticker: "SPY" | "QQQ"; account: string;
   opened: string | null; expiration: string | null; strike: number;
   contracts: number; entryPrice: number; netOpeningCredit: number;
@@ -25,7 +26,7 @@ function iso(value: unknown): string | null {
   return [yy,String(mm).padStart(2,"0"),String(dd).padStart(2,"0")].join("-");
 }
 const round2=(n:number)=>Math.round((n+Number.EPSILON)*100)/100;
-export function extractOpenCalls(
+export function extractOpenPositions(
   values: unknown[][], ticker: "SPY"|"QQQ", account: string, todayChicago: string
 ) {
   const headerIndex=values.findIndex(r=>cleaned(r[0]).toLowerCase()==="ticker" && cleaned(r[1]).toLowerCase()==="strategy");
@@ -35,12 +36,13 @@ export function extractOpenCalls(
   const cols={ticker:ix("ticker"),strategy:ix("strategy"),opened:ix("opened"),exp:ix("exp"),strike:ix("strike"),
     contracts:ix("contracts"),premium:ix("premium"),net:ix("net premium"),outcome:ix("outcome")};
   if(Object.values(cols).some(i=>i<0)) throw new Error("Ledger columns changed in "+account);
-  const openCalls:Position[]=[];
+  const openCalls:Position[]=[],openPuts:Position[]=[];
   const warnings:string[]=[];
   let latestEntryDate:string|null=null,latestEntryRow:number|null=null,matchingRows=0,ambiguous=0;
   for(let i=headerIndex+1;i<values.length;i++){
     const row=values[i];
-    if(cleaned(row[cols.ticker]).toUpperCase()!==ticker||cleaned(row[cols.strategy]).toUpperCase()!=="CC") continue;
+    const strategy=cleaned(row[cols.strategy]).toUpperCase();
+    if(cleaned(row[cols.ticker]).toUpperCase()!==ticker||(strategy!=="CC"&&strategy!=="CSP")) continue;
     matchingRows++;
     const date=iso(row[cols.opened]);
     if(date && (!latestEntryDate||date>=latestEntryDate)){latestEntryDate=date;latestEntryRow=i+1;}
@@ -64,12 +66,15 @@ export function extractOpenCalls(
     }
     const staleExpiration=expiration<todayChicago;
     if(staleExpiration) warnings.push("Row "+(i+1)+": OPEN trade has an elapsed expiration; verify before selling.");
-    openCalls.push({sourceRow:i+1,ticker,account,opened:date,expiration,strike,contracts,
+    (strategy==="CSP"?openPuts:openCalls).push({strategy,optionType:strategy==="CSP"?"PUT":"CALL",sourceRow:i+1,ticker,account,opened:date,expiration,strike,contracts,
       entryPrice,netOpeningCredit,takeProfitBuybackPrice:round2(entryPrice*0.30),
       outcome:"open",staleExpiration});
   }
-  const contractsOpen=openCalls.reduce((a,p)=>a+p.contracts,0);
-  const safetyState=warnings.length ? "RECONCILE" : openCalls.length ? "OPEN_RECORDED" : "NO_OPEN_RECORDED";
-  return {ticker,account,safetyState,openCalls,contractsOpen,matchingRows,latestEntryDate,latestEntryRow,
+  const openPositions=[...openCalls,...openPuts].sort((a,b)=>a.sourceRow-b.sourceRow);
+  const contractsOpen=openPositions.reduce((a,p)=>a+p.contracts,0);
+  const safetyState=warnings.length||openPositions.length>1 ? "RECONCILE" : openPositions.length ? "OPEN_RECORDED" : "NO_OPEN_RECORDED";
+  return {ticker,account,safetyState,openCalls,openPuts,openPositions,contractsOpen,matchingRows,latestEntryDate,latestEntryRow,
     warnings,needsManualConfirmation:true,source:"WTC Options / "+account};
 }
+// Backward-compatible reader export; callers can use openCalls or openPuts.
+export const extractOpenCalls=extractOpenPositions;

@@ -59,10 +59,11 @@ function paint(){
  const top=document.createElement("p");top.className="wtc-note";
  top.textContent=current+" · "+record.account+" · last trade "+(record.latestEntryDate||"unknown")+(syncFailed?" · PREVIOUS SNAPSHOT":"");
  target.append(top);
- if(record.openCalls?.length){
-   for(const p of record.openCalls){
+ const positions=record.openPositions||[...(record.openCalls||[]),...(record.openPuts||[])];
+ if(positions.length){
+   for(const p of positions){
      const div=document.createElement("div");div.className="wtc-position";
-     const title=document.createElement("strong");title.textContent=p.contracts+" × "+current+" $"+p.strike+" · "+p.expiration;
+     const title=document.createElement("strong");title.textContent=p.contracts+" × "+current+" $"+p.strike+" "+(p.optionType==="PUT"?"PUT · CSP":"CALL · CC")+" · "+p.expiration;
      const detail=document.createElement("div");detail.className="wtc-note";detail.textContent=
        "Entry $"+Number(p.entryPrice).toFixed(2)+" · 70% BTC $"+
        Number(p.takeProfitBuybackPrice).toFixed(2)+" · Row "+p.sourceRow;
@@ -70,7 +71,7 @@ function paint(){
    }
  }else{
    const note=document.createElement("p");note.className="wtc-note wtc-warning";
-   note.textContent="No open call logged · verify broker.";
+   note.textContent="No open call or put logged · verify broker.";
    target.append(note);
  }
  if(record.warnings?.length){
